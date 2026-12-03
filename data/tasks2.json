@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-02T14:00:37.959Z",
+  "generated": "2026-12-03T16:27:47.594Z",
   "project": "1213346212277384",
-  "count": 3,
+  "count": 2,
   "tasks": [
     {
       "gid": "1219242249066317",
@@ -32,32 +32,6 @@
       "name": "2027 Community Collaboration Challenge",
       "notes": "The 2027 CCC provides $3,000 to $8,000 awards to help schools, districts, nonprofits, higher education institutions, government agencies, and community partners cross-design, plan, or pilot solutions across five key support areas: high-impact tutoring, mentoring, student success coaching, postsecondary transition coaching, and wraparound/integrated student supports.\n\n",
       "permalink_url": "https://app.asana.com/1/1202967547815613/project/1213346212277384/task/1219242249066317"
-    },
-    {
-      "gid": "1221063046358482",
-      "assignee": {
-        "gid": "1213635692801884",
-        "resource_type": "user"
-      },
-      "completed": false,
-      "due_on": "2026-12-08",
-      "followers": [
-        {
-          "gid": "1202953622354860",
-          "resource_type": "user"
-        },
-        {
-          "gid": "1202967483652746",
-          "resource_type": "user"
-        },
-        {
-          "gid": "1213635692801884",
-          "resource_type": "user"
-        }
-      ],
-      "name": "Advertise in School Leader magazine - Winter 2026 Edition",
-      "notes": "https://www.njsba.org/wp-content/uploads/2024/11/rate-card-contract-2026-2027.pdf\n\nBenefits include:\n \n    Targeted Exposure: School Leader magazine allows you to showcase your products, services and offerings to a targeted audience.\n    Visibility with Key Decision-makers: School Leader magazine's readership includes key decision-makers, such as board members, business administrators, superintendents and state legislators. \n    Extended Reach: School Leader magazine is available in both print and digital formats, archived on NJSBA's website.\n    Maximum ROI: By advertising in School Leader, you ensure that district leaders recognize your brand and offerings.\n",
-      "permalink_url": "https://app.asana.com/1/1202967547815613/project/1213346212277384/task/1221063046358482"
     },
     {
       "gid": "1213346212293206",
