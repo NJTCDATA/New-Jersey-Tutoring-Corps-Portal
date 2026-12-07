@@ -3672,6 +3672,7 @@ ${scholars!=null?`<div style="margin-top:.625rem;display:flex;gap:.875rem;flex-w
         </div>
         ${c.concern_detail?`<div style="font-size:.72rem;color:#78350f;margin-top:.25rem">${esc(c.concern_detail)}</div>`:''}
         <button data-ts="${esc(c.ts)}" data-emp="${esc(c.emp)}" onclick="event.stopPropagation();window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp)" style="margin-top:.35rem;padding:.2rem .55rem;border-radius:6px;border:1px solid #fdba74;background:#fff7ed;color:#9a3412;font-size:.7rem;font-weight:700;cursor:pointer">📄 Read full entry</button>
+        <button data-ts="${esc(c.ts)}" data-emp="${esc(c.emp)}" onclick="event.stopPropagation();window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp,true)" title="Attach a screenshot, photo or PDF to this concern" style="margin-top:.35rem;margin-left:.3rem;padding:.2rem .55rem;border-radius:6px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:.7rem;font-weight:700;cursor:pointer">📎 Attach</button>
         ${c.hr_followup?`<div style="margin-top:.3rem;padding:.25rem .5rem;background:#eff6ff;border-left:2px solid #3b82f6;border-radius:0 4px 4px 0;font-size:.72rem;color:#1e40af"><span style="font-weight:700">HR Follow-Up:</span> ${esc(c.hr_followup)}</div>`:''}
       </div>`).join('')
     : `${emp.ct?`<div style="font-size:.8125rem;color:#78350f;margin-bottom:.25rem">${esc(emp.ct)}</div>`:''}
@@ -4653,6 +4654,7 @@ ${scholars!=null?`<div style="margin-top:.625rem;display:flex;gap:.875rem;flex-w
             +'<span style="float:right;color:#94a3b8">'+esc((c.ts||'').split(' ')[0])+_csy(c)+'</span>'
             +(c.concern_detail?'<div style="margin-top:.2rem;color:#64748b">'+esc(c.concern_detail)+'</div>':'')
             +'<button data-ts="'+_qa(c.ts)+'" data-emp="'+_qa(c.emp)+'" onclick="event.stopPropagation();window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp)" style="margin-top:.3rem;padding:.15rem .5rem;border-radius:5px;border:1px solid #fca5a5;background:#fff;color:#b91c1c;font-size:.66rem;font-weight:700;cursor:pointer">\ud83d\udcc4 Read full entry</button>'
+            +'<button data-ts="'+_qa(c.ts)+'" data-emp="'+_qa(c.emp)+'" onclick="event.stopPropagation();window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp,true)" title="Attach a screenshot, photo or PDF to this concern" style="margin-top:.3rem;margin-left:.3rem;padding:.15rem .5rem;border-radius:5px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-size:.66rem;font-weight:700;cursor:pointer">\ud83d\udcce Attach</button>'
             +(c.hr_followup?'<div style="margin-top:.25rem;padding:.2rem .4rem;background:#eff6ff;border-left:2px solid #3b82f6;border-radius:0 4px 4px 0;color:#1e40af;font-size:.68rem"><span style="font-weight:700">HR Follow-Up:</span> '+esc(c.hr_followup)+'</div>':'')
             +'</div>').join('')
           +'</div></div>'

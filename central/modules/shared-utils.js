@@ -52,7 +52,7 @@
       // Evict all known NJTC cache keys so next page load fetches fresh data
       const keys = ['njtc_kpi_v2','njtc_kpi_2627_v1','njtc_sya_v1','njtc_talent_v1','njtc_talent_v2','njtc_pearl_v1','njtc_ops_v2',
                     'njtc_pearl_gids_v1','njtc_pearl_stu_agg_v2','njtc_irlab_live_v3',
-                    'njtc_irlab_gids_v5','njtc_resolutions_v1','njtc_reviews_v1'];
+                    'njtc_irlab_gids_v5','njtc_resolutions_v1','njtc_reviews_v1','njtc_attachments_v1'];
       keys.forEach(k => this.bust(k));
     }
   };
@@ -5614,6 +5614,14 @@
     return rows;
   }
 
+  // Drive file IDs from a Forms file-upload answer
+  // ("https://drive.google.com/open?id=ID, https://drive.google.com/open?id=ID2").
+  function _driveIdsFromText(text) {
+    const out = [];
+    String(text || '').replace(/(?:[?&]id=|\/d\/)([A-Za-z0-9_-]{10,})/g, (m, id) => { if (!out.includes(id)) out.push(id); return m; });
+    return out;
+  }
+
   function _parseConcernsCSV(text) {
     const rows = _parseCSVFull(text);
     // Find header row (contains 'Timestamp') — skip any metadata rows at top
@@ -5625,6 +5633,9 @@
 
     const fresh = [];
     const _hdr = (rows[hRow] || []).map(h => (h || '').replace(/\s+/g, ' ').trim());
+    // Optional File-upload question on the form ("Supporting Documentation
+    // (Screenshots/Photos)") — shown as 📎 Attachments, not as a text answer.
+    const _upCol = _hdr.findIndex(h => /supporting documentation/i.test(h));
     const TS_RE = /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
     for (let i = hRow + 1; i < rows.length; i++) {
       const cols = rows[i];
@@ -5657,7 +5668,8 @@
         hr_followup:  (cols[20]||'').trim(),
         // Every answered question on the form, labelled by its header — powers the
         // "Read full entry" pop-up (profile + Support Log) so nothing is cut off.
-        fields:       _hdr.map((h, j) => [h, (cols[j] || '').trim()]).filter(([h, v]) => h && v),
+        fields:       _hdr.map((h, j) => [h, (cols[j] || '').trim()]).filter(([h, v], j) => h && v && j !== _upCol),
+        form_files:   _upCol >= 0 ? _driveIdsFromText(cols[_upCol]) : [],
       });
     }
     return fresh;
@@ -5801,7 +5813,7 @@
       if (banner) banner.style.display = 'none';
     }
 
-    Promise.all([fetchLiveConcerns(), fetchLiveResolutions()]).then(([concerns, resolutions]) => {
+    Promise.all([fetchLiveConcerns(), fetchLiveResolutions(), fetchLiveAttachments()]).then(([concerns, resolutions]) => {
       const resMap = _slMergedResolutions(resolutions);
 
       // Stats
@@ -5875,6 +5887,7 @@
             const emp = c.emp || '—';
             const label = c.concern_label || c.concern_type || '—';
             const action = c.hr_action || '—';
+            const nAtt = _concernAttachments(c).length;
             const resolveCell = isRes
               ? `<div><div class="sl-res-reason" title="${(res.reason||'').replace(/"/g,'&quot;')}">"${res.reason||'—'}"</div><div class="sl-res-by">— ${res.resolved_by||'HR'}</div></div>`
               : isHR
@@ -5885,7 +5898,10 @@
               <span class="sl-col-date sl-cell-muted">${dateStr}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${submitter}">${submitter}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${emp}"><strong>${emp}</strong></span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;cursor:pointer;color:#1d4ed8;text-decoration:underline" title="Read full entry — ${String(label).replace(/"/g,'&quot;')}" data-ts="${String(c.ts).replace(/"/g,'&quot;')}" data-emp="${String(c.emp||'').replace(/"/g,'&quot;')}" onclick="window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp)">📄 ${label}</span>
+              <span class="sl-concern-cell">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;cursor:pointer;color:#1d4ed8;text-decoration:underline;min-width:0;flex:1" title="Read full entry — ${String(label).replace(/"/g,'&quot;')}" data-ts="${String(c.ts).replace(/"/g,'&quot;')}" data-emp="${String(c.emp||'').replace(/"/g,'&quot;')}" onclick="window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp)">📄 ${label}</span>
+                <button type="button" class="sl-attach-btn${nAtt ? ' sl-attach-has' : ''}" title="${nAtt ? nAtt + ' attachment' + (nAtt > 1 ? 's' : '') + ' — view or add' : 'Attach a screenshot, photo or PDF'}" data-ts="${String(c.ts).replace(/"/g,'&quot;')}" data-emp="${String(c.emp||'').replace(/"/g,'&quot;')}" onclick="window._njtcShowConcernEntry(this.dataset.ts,this.dataset.emp,true)">📎 ${nAtt ? nAtt : 'Attach'}</button>
+              </span>
               <span style="font-size:.75rem;color:#475569">${action}</span>
               ${resolveCell}
             </div>`;
@@ -5901,10 +5917,247 @@
     });
   }
 
+  // ── Concern Attachments (📎) ────────────────────────────────────────────────
+  // Screenshots / photos / PDFs linked to a performance concern. Two sources:
+  //   1. "📎 Attach" in the portal → Apps Script doPost {action:'attach'} saves the
+  //      file to the HR-only Drive folder and records it on the "Concern
+  //      Attachments" tab (served by doGet ?tab=attachments).
+  //   2. The Google Form's optional File-upload question → c.form_files.
+  // Matched to a concern by its Timestamp (+ employee name when both have one).
+  const TALENT_ATTACH_URL   = TALENT_CSV_URL + '?tab=attachments';
+  const _ATTACH_CACHE_KEY   = 'njtc_attachments_v1';
+  const _ATTACH_LOCAL_KEY   = 'njtc_sl_attach_local_v1';   // just-uploaded files, until the sheet shows them
+  const _ATTACH_NAME_KEY    = 'njtc_attach_name_v1';       // uploader's name, remembered on this device
+  const _ATTACH_MAX_BYTES   = 10 * 1024 * 1024;
+  const _ATTACH_TYPES       = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
+                                heic:'image/heic', heif:'image/heif', pdf:'application/pdf' };
+  const _ATTACH_COLS        = ['upload_id','concern_ts','employee','file_id','file_name','mime_type','size_bytes',
+                               'uploaded_by','uploaded_by_dept','note','uploaded_at'];
+  let _ATTACH = { ready: false, list: [] };
+
+  // ready = the deployed Apps Script knows ?tab=attachments. An older deployment
+  // answers any unknown tab with the concerns sheet, so the header is checked.
+  function _parseAttachmentsCSV(text) {
+    const rows = _parseCSVFull(text || '');
+    const hdr = (rows[0] || []).map(h => (h || '').toLowerCase().trim());
+    if (!['upload_id','concern_ts','file_id'].every(k => hdr.includes(k))) return { ready: false, list: [] };
+    const list = [];
+    for (let i = 1; i < rows.length; i++) {
+      const o = {};
+      _ATTACH_COLS.forEach(k => { const j = hdr.indexOf(k); o[k] = j >= 0 ? String(rows[i][j] || '').trim() : ''; });
+      if (o.concern_ts && /^[A-Za-z0-9_-]{10,}$/.test(o.file_id)) list.push(o);
+    }
+    return { ready: true, list };
+  }
+
+  async function fetchLiveAttachments(force) {
+    const cached = NJTC_CACHE.get(_ATTACH_CACHE_KEY);
+    if (cached && cached.data) _ATTACH = cached.data;
+    if (!force && cached && cached.fresh) return _ATTACH;
+    try {
+      const resp = await fetch(TALENT_ATTACH_URL + '&t=' + Date.now(), { signal: AbortSignal.timeout(20000) });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      _ATTACH = _parseAttachmentsCSV(await resp.text());
+      NJTC_CACHE.set(_ATTACH_CACHE_KEY, _ATTACH);
+    } catch (e) {
+      console.warn('[Attachments] Fetch failed:', e.message);
+    }
+    return _ATTACH;
+  }
+
+  function _attachLocal() {
+    try { const a = JSON.parse(localStorage.getItem(_ATTACH_LOCAL_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function _attachLocalSave(list) {
+    try { localStorage.setItem(_ATTACH_LOCAL_KEY, JSON.stringify(list.slice(-200))); } catch (e) {}
+  }
+
+  const _attNorm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function _attachMatches(rec, c) {
+    if (rec.concern_ts !== c.ts) return false;
+    return !rec.employee || !c.emp || _attNorm(rec.employee) === _attNorm(c.emp);
+  }
+
+  // All attachments for one concern: form uploads first, then portal uploads (oldest first).
+  function _concernAttachments(c) {
+    if (!c) return [];
+    const sheet = (_ATTACH.list || []).filter(r => _attachMatches(r, c));
+    const seen = new Set(sheet.map(r => r.upload_id));
+    const local = _attachLocal().filter(r => _attachMatches(r, c) && !seen.has(r.upload_id));
+    const portal = sheet.concat(local).sort((a, b) => String(a.uploaded_at).localeCompare(String(b.uploaded_at)));
+    const form = (c.form_files || []).map((id, i) => ({ file_id: id, file_name: 'Form upload ' + (i + 1), source: 'form' }));
+    return form.concat(portal);
+  }
+  window._njtcConcernAttachmentCount = c => _concernAttachments(c).length;
+
+  function _attachTilesHtml(list) {
+    const e = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return list.map(a => {
+      const id = /^[A-Za-z0-9_-]{10,}$/.test(a.file_id) ? a.file_id : '';
+      if (!id) return '';
+      const isPdf = a.mime_type === 'application/pdf' || /\.pdf$/i.test(a.file_name || '');
+      const when = a.uploaded_at && !isNaN(new Date(a.uploaded_at)) ? new Date(a.uploaded_at).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : '';
+      const meta = a.source === 'form' ? 'Uploaded with the form'
+        : [a.uploaded_by ? 'by ' + a.uploaded_by : '', when].filter(Boolean).join(' · ');
+      return `<a class="att-tile" href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener" title="Open ${e(a.file_name)} in Google Drive">
+        <span class="att-thumb">
+          <img src="https://drive.google.com/thumbnail?id=${id}&sz=w320" alt="" loading="lazy" referrerpolicy="no-referrer"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+          <span class="att-thumb-fallback" style="display:none">${isPdf ? '📄' : '🖼️'}</span>
+        </span>
+        <span class="att-name">${e(a.file_name || 'Attachment')}</span>
+        ${meta ? `<span class="att-meta">${e(meta)}</span>` : ''}
+        ${a.note ? `<span class="att-note">${e(a.note)}</span>` : ''}
+      </a>`;
+    }).join('');
+  }
+
+  // Renders the 📎 Attachments block inside the full-entry pop-up.
+  function _renderAttachSection(c, openForm) {
+    const box = document.getElementById('njtcAttachSection');
+    if (!box) return;
+    const e = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const list = _concernAttachments(c);
+    const formWasOpen = !!document.getElementById('attForm') && document.getElementById('attForm').style.display !== 'none';
+    const busy = box.dataset.busy === '1';
+    if (busy) {   // never wipe the form mid-upload; just refresh the tiles
+      const tiles = document.getElementById('attTiles');
+      if (tiles) tiles.innerHTML = list.length ? _attachTilesHtml(list) : '<div class="att-empty">No attachments yet.</div>';
+      const cnt = document.getElementById('attCount');
+      if (cnt) cnt.textContent = list.length;
+      return;
+    }
+    const savedName = (() => { try { return localStorage.getItem(_ATTACH_NAME_KEY) || ''; } catch (x) { return ''; } })();
+    box.innerHTML = `
+      <div class="att-hdr">
+        <div class="att-title">📎 Attachments (<span id="attCount">${list.length}</span>)</div>
+        ${_ATTACH.ready ? `<button type="button" class="sl-resolve-btn" id="attOpenBtn">＋ Attach file</button>` : ''}
+      </div>
+      ${_ATTACH.ready ? '' : `<div class="att-help">Uploading from the portal turns on once the HR Apps Script update is deployed.</div>`}
+      <div class="att-tiles" id="attTiles">${list.length ? _attachTilesHtml(list) : '<div class="att-empty">No attachments yet.</div>'}</div>
+      <div class="att-help">Files open in Google Drive. Only people HR has given access to the attachments folder can view them.</div>
+      ${_ATTACH.ready ? `
+      <form class="att-form" id="attForm" style="display:${openForm || formWasOpen ? 'block' : 'none'}" onsubmit="return false">
+        <label class="att-lbl">Files <span style="color:#dc2626">*</span> <span class="att-sub">Images (PNG, JPG, GIF, WEBP, HEIC) or PDF · up to 10 MB each</span></label>
+        <input type="file" id="attFiles" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,.heic,.heif,application/pdf">
+        <label class="att-lbl" for="attName">Your name <span style="color:#dc2626">*</span></label>
+        <input type="text" id="attName" class="att-input" maxlength="120" placeholder="First and last name" value="${e(savedName)}">
+        <label class="att-lbl" for="attNote">Note <span class="att-sub">(optional)</span></label>
+        <textarea id="attNote" maxlength="1000" placeholder="What does this show? e.g. Whiteboard message written 11/17"></textarea>
+        <div id="attStatus" class="att-status" aria-live="polite"></div>
+        <div class="sl-modal-actions">
+          <button type="button" class="btn btn-secondary" id="attCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="attUploadBtn">Upload</button>
+        </div>
+      </form>` : ''}`;
+    const openBtn = document.getElementById('attOpenBtn');
+    if (openBtn) openBtn.onclick = () => { const f = document.getElementById('attForm'); f.style.display = 'block'; f.scrollIntoView({ block: 'nearest' }); };
+    const cancel = document.getElementById('attCancelBtn');
+    if (cancel) cancel.onclick = () => { document.getElementById('attForm').style.display = 'none'; document.getElementById('attStatus').innerHTML = ''; };
+    const up = document.getElementById('attUploadBtn');
+    if (up) up.onclick = () => _uploadConcernFiles(c);
+  }
+
+  function _attachMime(file) {
+    const ext = (String(file.name).split('.').pop() || '').toLowerCase();
+    const t = String(file.type || '').toLowerCase();
+    if (Object.values(_ATTACH_TYPES).includes(t)) return t;
+    return _ATTACH_TYPES[ext] || '';
+  }
+
+  function _readAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => { const s = String(r.result || ''); resolve(s.slice(s.indexOf(',') + 1)); };
+      r.onerror = () => reject(r.error || new Error('Could not read the file.'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function _uploadConcernFiles(c) {
+    const box = document.getElementById('njtcAttachSection');
+    const status = document.getElementById('attStatus');
+    const filesEl = document.getElementById('attFiles');
+    const nameEl = document.getElementById('attName');
+    const noteEl = document.getElementById('attNote');
+    const btn = document.getElementById('attUploadBtn');
+    const e = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const files = Array.from((filesEl && filesEl.files) || []);
+    const name = (nameEl.value || '').trim();
+    const note = (noteEl.value || '').trim();
+    const say = (html, color) => { status.innerHTML = `<div style="color:${color || '#334155'}">${html}</div>`; };
+    if (!files.length) { say('Choose at least one file.', '#dc2626'); filesEl.focus(); return; }
+    if (!name) { say('Please enter your name.', '#dc2626'); nameEl.focus(); return; }
+    const bad = files.map(f => !_attachMime(f) ? `${e(f.name)}: only images or PDFs can be attached.`
+                         : f.size > _ATTACH_MAX_BYTES ? `${e(f.name)}: larger than 10 MB.`
+                         : f.size === 0 ? `${e(f.name)}: the file is empty.` : '').filter(Boolean);
+    if (bad.length) { say(bad.join('<br>'), '#dc2626'); return; }
+    try { localStorage.setItem(_ATTACH_NAME_KEY, name); } catch (x) {}
+
+    box.dataset.busy = '1';
+    btn.disabled = true; filesEl.disabled = true;
+    const lines = files.map(f => ({ name: f.name, text: 'Waiting…', color: '#64748b' }));
+    const paint = () => { status.innerHTML = lines.map(l => `<div style="color:${l.color}">${e(l.name)} — ${l.text}</div>`).join(''); };
+    paint();
+    const dept = (window.NJTC_SESSION || {}).dept || '';
+    let okCount = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const uploadId = 'up_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      lines[i].text = 'Uploading…'; lines[i].color = '#1d4ed8'; paint();
+      let rec = null, err = '';
+      try {
+        const data = await _readAsBase64(f);
+        const payload = { action: 'attach', upload_id: uploadId, concern: c.ts, employee: c.emp || '',
+          file_name: f.name, mime_type: _attachMime(f), data, uploaded_by: name, uploaded_by_dept: dept, note };
+        try {
+          // A plain-text body keeps this a "simple" request (no CORS preflight);
+          // Apps Script's JSON reply is readable after its redirect.
+          const resp = await fetch(TALENT_CSV_URL, { method: 'POST', body: JSON.stringify(payload) });
+          const out = await resp.json();
+          if (out && out.ok && out.attachment) rec = out.attachment;
+          else err = (out && out.error) || 'The upload was not saved.';
+        } catch (netErr) {
+          // The reply could not be read — check whether the file landed anyway.
+          await new Promise(r => setTimeout(r, 3000));
+          const fresh = await fetchLiveAttachments(true);
+          rec = (fresh.list || []).find(r => r.upload_id === uploadId) || null;
+          if (!rec) err = 'Could not reach the upload service. Check your connection and try again.';
+        }
+      } catch (readErr) {
+        err = 'Could not read this file on your device.';
+      }
+      if (rec) {
+        okCount++;
+        const local = _attachLocal().filter(r => r.upload_id !== rec.upload_id);
+        local.push(rec); _attachLocalSave(local);
+        lines[i].text = '✓ Uploaded'; lines[i].color = '#059669';
+      } else {
+        lines[i].text = '✕ ' + err; lines[i].color = '#dc2626';
+      }
+      paint();
+      _renderAttachSection(c);   // busy → refreshes tiles only
+    }
+    box.dataset.busy = '';
+    btn.disabled = false; filesEl.disabled = false;
+    if (okCount) {
+      filesEl.value = ''; noteEl.value = '';
+      NJTC_CACHE.bust(_ATTACH_CACHE_KEY);
+      fetchLiveAttachments(true).then(() => {
+        _renderAttachSection(c);
+        const st = document.getElementById('attStatus');
+        if (st && okCount === files.length) st.innerHTML = `<div style="color:#059669">✓ ${okCount} file${okCount > 1 ? 's' : ''} attached. HR has been emailed.</div>`;
+        else if (st) { st.innerHTML = lines.map(l => `<div style="color:${l.color}">${e(l.name)} — ${l.text}</div>`).join(''); }
+        if (document.getElementById('slIndex')) renderSupportLog();
+      });
+    }
+  }
+
   // ── Full concern entry pop-up (Support Log + staff profiles) ────────────────
   // Shows every answered question on the Performance Concern form for one entry,
   // so HR can read the whole write-up without leaving the portal.
-  function showConcernEntry(ts, emp) {
+  function showConcernEntry(ts, emp, openAttach) {
     const all = window.CONCERNS || CONCERNS || [];
     const c = all.find(x => x.ts === ts && (!emp || x.emp === emp)) || all.find(x => x.ts === ts);
     if (!c) { alert('That concern entry is not loaded yet — refresh Talent Analytics and try again.'); return; }
@@ -5938,8 +6191,13 @@
             <div style="font-size:.85rem;color:#0f172a;white-space:pre-wrap;line-height:1.5">${e(v)}</div>
           </div>`).join('')}
         </div>
+        <div id="njtcAttachSection" class="att-section"></div>
       </div>`;
     document.body.appendChild(ov);
+    _renderAttachSection(c, !!openAttach);
+    if (openAttach) document.getElementById('njtcAttachSection').scrollIntoView({ block: 'nearest' });
+    // Always pull the latest attachment list when an entry is opened.
+    fetchLiveAttachments(true).then(() => { if (document.getElementById('njtcConcernEntryModal') === ov) _renderAttachSection(c, !!openAttach); });
   }
   window._njtcShowConcernEntry = showConcernEntry;
 
