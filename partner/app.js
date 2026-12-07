@@ -127,6 +127,7 @@
     // NJTC Program Team (Admin / Regional) only — hidden from partner logins.
     { program: true, term: 'Tutor Attendance Detail', def: "Every tutor in the current view with their school, sessions attended out of total sessions, and attendance rate, lowest first. Filter by 0%, 1–89% (the default), 90–100% or All; click a name for each missed session. Comes from the tutor's own Pearl attendance rows (role Instructor) only — it is not cross-checked against ADP status or hire dates, so a 0% tutor is worth a data-quality check first." },
     { program: true, term: 'Tutor Incompletes', def: 'Sessions still marked Scheduled in Pearl after the session date — attendance was never taken. Grouped by tutor, most incompletes first; click a name for every incomplete session (date, session, school). The tutor or Site Leader completes or cancels each one in Pearl.' },
+    { program: true, term: 'Performance Concerns', def: "Links into the Central Team Portal, where concerns are reported, read and resolved with HR. 'Report a concern' opens the concern form (pre-filled with the tutor or school you were looking at); 'View all concerns' opens the concerns overview; 'Open in Central' on a tutor's profile opens that tutor's concern history. Concern details are never shown on this site. The first time in a browser, Central asks for the Program Team access code." },
     { program: true, term: 'Tutor Profiles', def: "One card per tutor in the current view: content (subjects), grade levels (from their scholars' roster grades), overall rating (scholar surveys about the tutor, and the tutor's own post-session rating), scholars, attendance and apprentice status." },
     { program: true, term: 'Apprentice Status', def: 'From the TAP Tracker Master Roster, matched by name. Is apprentice: Yes if the tutor is on the roster as an Apprentice, Pre-apprentice or Completed Program (and has not left the program); otherwise No. Completed apprenticeship: Yes (Completed Program), In progress (current apprentice) or No.' },
     { program: true, term: 'Region Drill-Down', def: 'NJTC Program Team logins can filter by Region (North-East / South-West), then District, then School. Regional Directors open on their home region and can switch to All Regions to see every location.' },
@@ -1459,12 +1460,52 @@
         <p style="font-size:.75rem;color:var(--muted);margin-bottom:.4rem">Scholars on this tutor's Pearl sessions (based on the filters selected).</p>
         ${t.scholarNames.length ? t.scholarNames.map(x => `<span class="pt-tutor-chip">${esc(x.name || x.uid)}</span>`).join('') : '<p style="font-size:.85rem;color:var(--muted)">No scholars on record for these sessions.</p>'}
       </div>
+      <div class="pt-scholar-section" id="tutorConcernLinks">
+        <div class="pt-scholar-section-title">Performance Concerns</div>
+        <p style="font-size:.8rem;color:var(--text-2)">Concern history and reporting are in the Central Team Portal with HR.</p>
+        <div class="pt-central-actions">
+          <a class="pt-central-btn" href="${esc(centralHref('#/profile/' + encodeURIComponent(t.name)))}" target="_blank" rel="noopener">Performance concerns &rarr; open in Central</a>
+          <a class="pt-central-btn pt-central-btn-primary" href="${esc(concernReportHref(t.name, t.school || t.schoolList[0] || '', 'Tutor'))}" target="_blank" rel="noopener">+ Report a concern for ${esc(t.name)}</a>
+        </div>
+        <p class="pt-central-note">${CENTRAL_NOTE}</p>
+      </div>
       ${t.missed.length ? `<div class="pt-scholar-section">
         <div class="pt-scholar-section-title">Missed Sessions</div>
         <table class="pt-table"><thead><tr><th>Date</th><th>Session</th><th>Reason</th></tr></thead><tbody>
           ${t.missed.slice().sort((a, b) => (parseDate(b.date) || 0) - (parseDate(a.date) || 0)).map(m => `<tr><td>${esc(m.date)}</td><td>${esc(m.session || '—')}</td><td>${esc(m.reason)}</td></tr>`).join('')}
         </tbody></table></div>` : ''}`;
     document.getElementById('scholarModal').classList.add('open');
+  }
+
+  // ── Performance Concerns (Program Team only: Admin + Regional) ───────────
+  // Links only. Concerns are reported, read and resolved in the Central Team
+  // Portal with HR; this lighter-security site never loads concern data.
+  // Central opens on the right page (and pre-fills the form) from the link;
+  // the first time in a browser it asks for the Program Team access code.
+  const CENTRAL_URL = BASE + '/central/index.html';
+  const centralHref = hash => CENTRAL_URL + hash;
+  function concernReportHref(emp, site, role) {
+    const q = new URLSearchParams();
+    if (emp) q.set('emp', emp);
+    if (role) q.set('role', role);
+    if (site) q.set('site', site);
+    const qs = q.toString();
+    return centralHref('#/perf' + (qs ? '?' + qs : ''));
+  }
+  const CENTRAL_NOTE = 'Opens the Central Team Portal in a new tab. The first time in this browser, sign in there with the Program Team access code; after that it opens straight away and this view stays signed in.';
+  function renderConcernLinks() {
+    const el = document.getElementById('view-concerns'); if (!el || !isProgramView()) return;
+    const school = SCOPE.school !== 'ALL' ? SCOPE.school : '';
+    el.innerHTML = `
+      <div class="pt-card" id="concernLinksCard">
+        <div class="pt-card-title">${ICONS.users} Performance Concerns</div>
+        <p style="font-size:.85rem;color:var(--text-2)">Report a performance concern or review concerns already on record. Both open in the <b>Central Team Portal</b>, where concerns are kept with HR, so everything stays in one place.${school ? ` A new report starts with <b>${esc(school)}</b> filled in as the site.` : ''}</p>
+        <div class="pt-central-actions">
+          <a class="pt-central-btn pt-central-btn-primary" id="concernReportBtn" href="${esc(concernReportHref('', school, ''))}" target="_blank" rel="noopener">+ Report a concern</a>
+          <a class="pt-central-btn" id="concernViewAllBtn" href="${esc(centralHref('#/talent/all'))}" target="_blank" rel="noopener">View all concerns &rarr;</a>
+        </div>
+        <p class="pt-central-note">To see one tutor's concern history, open their card on <b>Tutor Profiles</b> and choose <b>Open in Central</b>. ${CENTRAL_NOTE}</p>
+      </div>`;
   }
 
   // Survey pages — every comment in the current view, grouped by the person
@@ -1656,10 +1697,11 @@
       <div id="view-tutor" class="pt-view"></div>
       <div id="view-profiles" class="pt-view"></div>
       <div id="view-tutorAtt" class="pt-view"></div>
-      <div id="view-tutorProfiles" class="pt-view"></div>`;
+      <div id="view-tutorProfiles" class="pt-view"></div>
+      ${isProgramView() ? '<div id="view-concerns" class="pt-view"></div>' : ''}`;
     renderSummary();
     renderAttendance();
-    if (isProgramView()) { renderTutorAttendance(); renderTutorProfiles(); }
+    if (isProgramView()) { renderTutorAttendance(); renderTutorProfiles(); renderConcernLinks(); }
     renderSurveyView('scholar', scopedScholarSurveys(), STU,
       { c1: 'CONFIDENCE', c2: 'ENJOYMENT', c3: 'LEARNING' },
       ['How confident scholars felt they understood the material', 'How much scholars enjoyed the session', 'How much scholars felt they learned']);
@@ -1672,7 +1714,7 @@
     // tab was already selected (e.g. after a scope-filter change while on
     // the Attendance tab), instead of silently jumping back to Summary.
     let activeTab = document.querySelector('.pt-tab.active') || document.querySelector('.pt-tab');
-    if (activeTab.hidden) { activeTab.classList.remove('active'); activeTab = document.querySelector('.pt-tab[data-view="summary"]'); activeTab.classList.add('active'); }
+    if (activeTab.hidden || !document.getElementById('view-' + activeTab.dataset.view)) { activeTab.classList.remove('active'); activeTab = document.querySelector('.pt-tab[data-view="summary"]'); activeTab.classList.add('active'); }
     if (activeTab.dataset.view !== 'summary') {
       document.getElementById('view-summary').classList.remove('active');
       document.getElementById('view-' + activeTab.dataset.view).classList.add('active');

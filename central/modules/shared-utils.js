@@ -6021,13 +6021,19 @@
     const list = _concernAttachments(c);
     const formWasOpen = !!document.getElementById('attForm') && document.getElementById('attForm').style.display !== 'none';
     const busy = box.dataset.busy === '1';
-    if (busy) {   // never wipe the form mid-upload; just refresh the tiles
+    // Once built for this upload state, only the tiles and count are refreshed:
+    // rebuilding would wipe files the person has picked or a note they're typing
+    // (e.g. when the background refresh lands after they start filling the form).
+    if (busy || (box.dataset.builtReady === String(!!_ATTACH.ready) && document.getElementById('attTiles'))) {
       const tiles = document.getElementById('attTiles');
       if (tiles) tiles.innerHTML = list.length ? _attachTilesHtml(list) : '<div class="att-empty">No attachments yet.</div>';
       const cnt = document.getElementById('attCount');
       if (cnt) cnt.textContent = list.length;
+      const f = document.getElementById('attForm');
+      if (openForm && f) f.style.display = 'block';
       return;
     }
+    box.dataset.builtReady = String(!!_ATTACH.ready);
     const savedName = (() => { try { return localStorage.getItem(_ATTACH_NAME_KEY) || ''; } catch (x) { return ''; } })();
     box.innerHTML = `
       <div class="att-hdr">
@@ -6143,12 +6149,10 @@
     btn.disabled = false; filesEl.disabled = false;
     if (okCount) {
       filesEl.value = ''; noteEl.value = '';
+      if (okCount === files.length) status.innerHTML = `<div style="color:#059669">✓ ${okCount} file${okCount > 1 ? 's' : ''} attached. HR has been emailed.</div>`;
       NJTC_CACHE.bust(_ATTACH_CACHE_KEY);
       fetchLiveAttachments(true).then(() => {
-        _renderAttachSection(c);
-        const st = document.getElementById('attStatus');
-        if (st && okCount === files.length) st.innerHTML = `<div style="color:#059669">✓ ${okCount} file${okCount > 1 ? 's' : ''} attached. HR has been emailed.</div>`;
-        else if (st) { st.innerHTML = lines.map(l => `<div style="color:${l.color}">${e(l.name)} — ${l.text}</div>`).join(''); }
+        _renderAttachSection(c);   // tiles + count only; the form and its status stay as they are
         if (document.getElementById('slIndex')) renderSupportLog();
       });
     }

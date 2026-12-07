@@ -5,6 +5,9 @@
 //     #/talent           a page (any sidebar destination)
 //     #/talent/dol       a Talent Analytics tab
 //     #/profile/<name>   a staff profile (opens over Talent Analytics)
+//     #/perf?emp=<name>&role=Tutor&site=<school>
+//                        the Performance Concern form, pre-filled (links from
+//                        the Program view on the Partner portal)
 //  Links never widen access: a page opens only when that department's view can
 //  open it (its sidebar link is showing), otherwise the portal stays on Home.
 //  "#t=" is the sign-in token (auth.js) — these links always start with "#/".
@@ -24,12 +27,90 @@
   const canOpenProfiles = () => lens() !== 'leadership' && canOpenPanel('talent');
 
   function parse(hash) {
-    const h = (hash || '').replace(/^#/, '');
-    if (!h.startsWith('/')) return null;
+    const raw = (hash || '').replace(/^#/, '');
+    if (!raw.startsWith('/')) return null;
+    const q = raw.indexOf('?');
+    const h = q >= 0 ? raw.slice(0, q) : raw;
+    let params = {};
+    if (q >= 0) { try { new URLSearchParams(raw.slice(q + 1)).forEach((v, k) => { params[k] = v; }); } catch (e) { params = {}; } }
     const parts = h.slice(1).split('/');
-    if (parts[0] === 'profile') return { profile: decodeURIComponent(parts.slice(1).join('/')) };
-    return { panel: parts[0] || 'home', tab: parts[1] || '' };
+    if (parts[0] === 'profile') return { profile: safeDecode(parts.slice(1).join('/')) };
+    return { panel: parts[0] || 'home', tab: parts[1] || '', params };
   }
+  function safeDecode(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+
+  // Names from Pearl (Program view) don't always match the HR record exactly
+  // (accents, middle names, punctuation, letter case) — find the one profile
+  // they mean, or nothing if it's ambiguous.
+  const looseName = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)/g, ' ').replace(/[^a-zA-Z\s'-]/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const firstLast = v => { const p = looseName(v).split(' ').filter(Boolean); return p.length > 1 ? p[0] + ' ' + p[p.length - 1] : ''; };
+  function resolveProfileName(name) {
+    const emps = window.HR_EMPS || [];
+    if (emps.some(e => e.n === name)) return name;
+    for (const key of [looseName, firstLast]) {
+      const k = key(name);
+      if (!k) continue;
+      const hits = [...new Set(emps.filter(e => key(e.n) === k).map(e => e.n))];
+      if (hits.length === 1) return hits[0];
+      if (hits.length > 1) return null;
+    }
+    return null;
+  }
+
+  // ── Performance Concern form, pre-filled from a link ───────────────────────
+  // Only fills empty fields; the person still checks everything and submits.
+  const sigWords = v => looseName(v).replace(/[-']/g, ' ').split(' ')
+    .filter(w => w && !['school', 'schools', 'elementary', 'middle', 'high', 'academy', 'charter', 'district', 'township', 'the', 'of', 'and', 'sd', 'es', 'ms', 'hs', 'lea'].includes(w));
+  function bestSite(select, school) {
+    const want = sigWords(school);
+    if (!select || !want.length) return '';
+    const grade = (looseName(school).match(/\b(es|ms|hs)\b/) || [])[1] || '';
+    let best = '', bestScore = 0, tie = false;
+    [...select.options].forEach(o => {
+      if (!o.value) return;
+      const have = new Set(sigWords(o.value));
+      const hit = want.filter(w => have.has(w)).length;
+      if (!hit || hit < Math.min(2, want.length)) return;
+      let score = hit / want.length;
+      if (grade) score += (looseName(o.value).match(/\b(es|ms|hs)\b/g) || []).includes(grade) ? 0.5 : -0.5;
+      if (score > bestScore) { best = o.value; bestScore = score; tie = false; }
+      else if (score === bestScore) tie = true;
+    });
+    return !tie && bestScore >= 0.6 ? best : '';
+  }
+  function prefillConcernForm(p) {
+    const name = String(p.emp || '').trim().slice(0, 120);
+    const site = String(p.site || '').trim().slice(0, 200);
+    const role = String(p.role || '').trim();
+    if (!name && !site) return;
+    const empEl = document.getElementById('f_empName');
+    const roleEl = document.getElementById('f_empRole');
+    const siteEl = document.getElementById('f_empSite');
+    if (!empEl) return;
+    const filled = [];
+    if (name && !empEl.value.trim()) { empEl.value = name; filled.push('employee <b>' + esc(name) + '</b>'); }
+    if (role && roleEl && !roleEl.value && [...roleEl.options].some(o => o.value === role)) { roleEl.value = role; filled.push('role <b>' + esc(role) + '</b>'); }
+    let siteMsg = '';
+    if (site && siteEl && !siteEl.value) {
+      const match = bestSite(siteEl, site);
+      if (match) { siteEl.value = match; filled.push('site <b>' + esc(match) + '</b>'); }
+      else siteMsg = ' Pick the site for <b>' + esc(site) + '</b> from the list — it didn\'t match one exactly.';
+    }
+    [empEl, roleEl, siteEl].forEach(el => { if (el) el.dispatchEvent(new Event('change', { bubbles: true })); });
+    const host = document.querySelector('#panel-perf .form-wrapper');
+    if (!host) return;
+    let note = document.getElementById('njtcPrefillNote');
+    if (!note) {
+      note = document.createElement('div');
+      note.id = 'njtcPrefillNote';
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'margin-bottom:1rem;padding:.75rem 1rem;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.82rem;line-height:1.5';
+      host.insertBefore(note, host.firstChild);
+    }
+    note.innerHTML = '📝 Opened from the Program view' + (filled.length ? ' — pre-filled ' + filled.join(', ') + '.' : '.') + siteMsg + ' Please check every field before submitting.';
+  }
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   function currentPanel() { const p = document.querySelector('.panel.active'); return p ? p.id.replace(/^panel-/, '') : 'home'; }
   function currentTalentTab() { const t = document.querySelector('.pst-tab.active[id^="talentTab-"]'); return t ? t.id.replace('talentTab-', '') : ''; }
 
@@ -139,14 +220,34 @@
       if (r.profile) {
         if (!canOpenProfiles()) { refuse(); return; }
         if (currentPanel() !== 'talent') window.showPanel('talent');
-        const ok = await waitFor(() => (window.HR_EMPS || []).some(e => e.n === r.profile) && typeof window._hrShowProfile === 'function', 30000);
-        if (ok) { window._hrShowProfile(r.profile); addCopyLink(r.profile); }
+        let name = null;
+        // Staff list first, then a few seconds for the live HR overlay to add newer staff
+        await waitFor(() => (window.HR_EMPS || []).length > 0 && typeof window._hrShowProfile === 'function', 30000);
+        await waitFor(() => { name = resolveProfileName(r.profile); return !!name; }, 8000);
+        if (name) {
+          window._hrShowProfile(name); addCopyLink(name);
+        } else if (typeof window.setTalentTab === 'function') {
+          // No single matching profile — show Profiles searched by surname instead of nothing.
+          // Programming's Profiles view has its own search box (ppSearchInput); others use hrSearchInput.
+          window.setTalentTab('profiles');
+          const surname = looseName(r.profile).split(' ').filter(Boolean).pop() || r.profile;
+          await waitFor(() => !!(document.getElementById('ppSearchInput') || document.getElementById('hrSearchInput')), 5000, 100);
+          if (document.getElementById('ppSearchInput') && typeof window._ppSetQ === 'function') window._ppSetQ(surname);
+          else if (document.getElementById('hrSearchInput') && typeof window._hrDoSearch === 'function') window._hrDoSearch(surname);
+          try { history.replaceState(null, '', location.pathname + location.search + '#/talent/profiles'); } catch (e) {}
+        }
         return;
       }
       if (m && m.style.display === 'block') m.style.display = 'none';
       const panel = r.panel === '' ? 'home' : r.panel;
       if (!document.getElementById('panel-' + panel) || !canOpenPanel(panel)) { refuse(); return; }
       if (currentPanel() !== panel) window.showPanel(panel, document.querySelector('.ct-sidebar .sidebar-link[data-panel="' + panel + '"]'));
+      if (panel === 'perf' && r.params && (r.params.emp || r.params.site)) {
+        await waitFor(() => !!document.getElementById('f_empName'), 10000, 100);
+        prefillConcernForm(r.params);
+        // keep the address short once the form is filled (no names in history)
+        try { history.replaceState(null, '', location.pathname + location.search + '#/perf'); } catch (e) {}
+      }
       if (panel === 'talent' && r.tab) {
         await new Promise(res => setTimeout(res, 500));   // Talent picks its default tab ~300ms after opening
         const btn = document.getElementById('talentTab-' + r.tab);
