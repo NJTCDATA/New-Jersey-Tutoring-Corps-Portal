@@ -5434,6 +5434,33 @@
       .sl-row > *:nth-child(2),.sl-row > *:nth-child(3) { display:none; }
       .sl-col-heads > *:nth-child(2),.sl-col-heads > *:nth-child(3) { display:none; }
     }
+    /* Concern attachments (📎) — Support Log button + full-entry pop-up */
+    .sl-concern-cell { display:flex;align-items:center;gap:.4rem;min-width:0; }
+    .sl-attach-btn { flex-shrink:0;padding:.15rem .45rem;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;font-size:.66rem;font-weight:700;cursor:pointer;white-space:nowrap; }
+    .sl-attach-btn:hover { border-color:#2563eb;color:#1d4ed8; }
+    .sl-attach-btn.sl-attach-has { background:#eff6ff;border-color:#93c5fd;color:#1d4ed8; }
+    .att-section { margin-top:1.1rem;padding-top:.9rem;border-top:2px solid #e2e8f0; }
+    .att-hdr { display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.6rem; }
+    .att-title { font-size:.8rem;font-weight:800;color:#1e3a5f;text-transform:uppercase;letter-spacing:.04em; }
+    .att-tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.6rem; }
+    .att-tile { display:flex;flex-direction:column;gap:.2rem;border:1px solid #e2e8f0;border-radius:10px;padding:.4rem;text-decoration:none;color:#0f172a;background:#fff;min-width:0; }
+    .att-tile:hover { border-color:#2563eb;box-shadow:0 2px 8px rgba(37,99,235,.12); }
+    .att-thumb { display:flex;align-items:center;justify-content:center;height:96px;border-radius:6px;background:#f1f5f9;overflow:hidden; }
+    .att-thumb img { width:100%;height:100%;object-fit:cover; }
+    .att-thumb-fallback { align-items:center;justify-content:center;font-size:2rem; }
+    .att-name { font-size:.72rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .att-meta { font-size:.65rem;color:#64748b; }
+    .att-note { font-size:.66rem;color:#334155;font-style:italic;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical; }
+    .att-empty { font-size:.78rem;color:#94a3b8;padding:.4rem 0; }
+    .att-help { font-size:.7rem;color:#64748b;margin-top:.5rem; }
+    .att-form { margin-top:.9rem;padding:.9rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px; }
+    .att-lbl { display:block;font-size:.75rem;font-weight:700;color:#1e3a5f;margin:.6rem 0 .3rem; }
+    .att-lbl:first-child { margin-top:0; }
+    .att-sub { font-weight:500;color:#64748b; }
+    .att-input { width:100%;padding:.55rem .7rem;border:1.5px solid #cbd5e1;border-radius:8px;font-size:.85rem;font-family:inherit;box-sizing:border-box; }
+    .att-input:focus { outline:none;border-color:#2563eb; }
+    .att-form textarea { min-height:60px; }
+    .att-status { font-size:.75rem;margin-top:.6rem;line-height:1.6; }
     /* ── END SUPPORT LOG ──────────────────────────────────────── */
 
     </style>
@@ -7003,8 +7030,8 @@
   document.head.appendChild(s);
 })();
 </script>
-<script src="modules/shared-utils.js?v=50"></script>
-<script src="modules/shared-charts.js?v=23"></script>
+<script src="modules/shared-utils.js?v=51"></script>
+<script src="modules/shared-charts.js?v=24"></script>
 <script src="modules/shared-filters.js?v=9"></script>
 <script src="modules/home-shortcuts.js?v=7"></script>
 <script src="modules/growth-tree.js?v=1"></script>
