@@ -127,7 +127,7 @@
     // NJTC Program Team (Admin / Regional) only — hidden from partner logins.
     { program: true, term: 'Tutor Attendance Detail', def: "Every tutor in the current view with their school, sessions attended out of total sessions, and attendance rate, lowest first. Filter by 0%, 1–89% (the default), 90–100% or All; click a name for each missed session. Comes from the tutor's own Pearl attendance rows (role Instructor) only — it is not cross-checked against ADP status or hire dates, so a 0% tutor is worth a data-quality check first." },
     { program: true, term: 'Tutor Incompletes', def: 'Sessions still marked Scheduled in Pearl after the session date — attendance was never taken. Grouped by tutor, most incompletes first; click a name for every incomplete session (date, session, school). The tutor or Site Leader completes or cancels each one in Pearl.' },
-    { program: true, term: 'Performance Concerns', def: "Links into the Central Team Portal, where concerns are reported, read and resolved with HR. 'Report a concern' opens the concern form (pre-filled with the tutor or school you were looking at); 'View all concerns' opens the concerns overview; 'Open in Central' on a tutor's profile opens that tutor's concern history. Concern details are never shown on this site. The first time in a browser, Central asks for the Program Team access code." },
+    { program: true, term: 'Performance Concerns', def: "Concerns submitted to HR through the Performance Concern form, read live from the Central Team's records (read-only). The list follows the region, district, school and week filters: each concern's site is matched to a school in this view. Open means HR has not marked it resolved yet. 'Read' shows the full form entry and any screenshots or photos. A tutor's own concerns also appear on their Tutor Profile. 'Report a concern' opens the HR concern form in a new tab. Admin and Regional logins only; partners never see this." },
     { program: true, term: 'Tutor Profiles', def: "One card per tutor in the current view: content (subjects), grade levels (from their scholars' roster grades), overall rating (scholar surveys about the tutor, and the tutor's own post-session rating), scholars, attendance and apprentice status." },
     { program: true, term: 'Apprentice Status', def: 'From the TAP Tracker Master Roster, matched by name. Is apprentice: Yes if the tutor is on the roster as an Apprentice, Pre-apprentice or Completed Program (and has not left the program); otherwise No. Completed apprenticeship: Yes (Completed Program), In progress (current apprentice) or No.' },
     { program: true, term: 'Region Drill-Down', def: 'NJTC Program Team logins can filter by Region (North-East / South-West), then District, then School. Regional Directors open on their home region and can switch to All Regions to see every location.' },
@@ -1460,52 +1460,340 @@
         <p style="font-size:.75rem;color:var(--muted);margin-bottom:.4rem">Scholars on this tutor's Pearl sessions (based on the filters selected).</p>
         ${t.scholarNames.length ? t.scholarNames.map(x => `<span class="pt-tutor-chip">${esc(x.name || x.uid)}</span>`).join('') : '<p style="font-size:.85rem;color:var(--muted)">No scholars on record for these sessions.</p>'}
       </div>
-      <div class="pt-scholar-section" id="tutorConcernLinks">
-        <div class="pt-scholar-section-title">Performance Concerns</div>
-        <p style="font-size:.8rem;color:var(--text-2)">Concern history and reporting are in the Central Team Portal with HR.</p>
-        <div class="pt-central-actions">
-          <a class="pt-central-btn" href="${esc(centralHref('#/profile/' + encodeURIComponent(t.name)))}" target="_blank" rel="noopener">Performance concerns &rarr; open in Central</a>
-          <a class="pt-central-btn pt-central-btn-primary" href="${esc(concernReportHref(t.name, t.school || t.schoolList[0] || '', 'Tutor'))}" target="_blank" rel="noopener">+ Report a concern for ${esc(t.name)}</a>
-        </div>
-        <p class="pt-central-note">${CENTRAL_NOTE}</p>
-      </div>
+      ${tutorConcernsHtml(key)}
       ${t.missed.length ? `<div class="pt-scholar-section">
         <div class="pt-scholar-section-title">Missed Sessions</div>
         <table class="pt-table"><thead><tr><th>Date</th><th>Session</th><th>Reason</th></tr></thead><tbody>
           ${t.missed.slice().sort((a, b) => (parseDate(b.date) || 0) - (parseDate(a.date) || 0)).map(m => `<tr><td>${esc(m.date)}</td><td>${esc(m.session || '—')}</td><td>${esc(m.reason)}</td></tr>`).join('')}
         </tbody></table></div>` : ''}`;
     document.getElementById('scholarModal').classList.add('open');
+    if (isProgramView()) { wireConcernModal(); if (PC.state === 'idle') loadConcerns(); }
   }
 
   // ── Performance Concerns (Program Team only: Admin + Regional) ───────────
-  // Links only. Concerns are reported, read and resolved in the Central Team
-  // Portal with HR; this lighter-security site never loads concern data.
-  // Central opens on the right page (and pre-fills the form) from the link;
-  // the first time in a browser it asks for the Program Team access code.
-  const CENTRAL_URL = BASE + '/central/index.html';
-  const centralHref = hash => CENTRAL_URL + hash;
-  function concernReportHref(emp, site, role) {
-    const q = new URLSearchParams();
-    if (emp) q.set('emp', emp);
-    if (role) q.set('role', role);
-    if (site) q.set('site', site);
-    const qs = q.toString();
-    return centralHref('#/perf' + (qs ? '?' + qs : ''));
+  // Read-only view of the concerns HR keeps for the Central Team Portal, read
+  // live from the same Apps Script feed Central uses. Loaded only for Admin
+  // and Regional logins (isProgramView) and kept in memory only — never in
+  // partner/data, localStorage or sessionStorage. Partner logins never fetch
+  // it, and their dashboard has no tab, view or text for it.
+  const CONCERNS_FEED = 'https://script.google.com/macros/s/AKfycbyw8E92X2mWfxI8EQ5w8Wx7a-nPO9cmBWl12FWCvQD_Co-Z-8Izj6XVb7ErlNhu2qtkUw/exec';
+  // The Google Form the Central Team Portal submits concerns to (same form,
+  // same HR receipt emails). Pre-filled via its entry IDs.
+  const CONCERN_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfBqQmfn4ZHyJ1-tv-ehKDyr-zD4RkBr5AfZ2QeJMpJFbFxHg/viewform';
+  const CONCERN_FORM_ENTRY = { emp: 'entry.1590438580', role: 'entry.2044182643', site: 'entry.2070944320' };
+  // The form's Employee Site/Location choices (same list as Central's form).
+  const CONCERN_FORM_SITES = ['Clinton Township School District - Round Valley School', 'First Philadelphia Prep Charter School (American Paradigm)', 'Global Leadership Academy - GLA- West', 'Gloucester Township School District- Blackwood Elementary School', 'Gloucester Township School District- Erial Elementary School', 'Gloucester Township School District- JW Lilley Elementary School', 'Gloucester Township School District- Loring Flemming Elementary School', 'Hamilton Township School District- Albert E. Grice Middle School', 'Hamilton Township School District- Crockett Middle School', 'Hamilton Township School District- Kuser Elementary School', 'iLearn Charter School- Bergen ES', 'iLearn Charter School- Bergen MS', 'iLearn Charter School- Clifton ES', 'iLearn Charter School- Clifton HS', 'iLearn Charter School- Clifton MS', 'iLearn Charter School- Hudson ES', 'iLearn Charter School- Hudson MS', 'iLearn Charter School- Passaic ES', 'iLearn Charter School- Passaic MS', 'iLearn Charter School- Paterson ES', 'iLearn Charter School- Paterson MS', 'Lawrence Township- Eldridge Park School', 'Lawrence Township- Slackwood Elementary', 'Monmouth County BGC- Bradley Elementary School', 'Monmouth County BGC- College Achieve (CAPS Neptune)', 'Paterson Charter School Science & Tech.- PCSST 4-7 Campus', 'Pemberton- Denbo-Crichton Location', 'Riverton School District- Riverton Public School', 'Waterford Township School District- Atco Elementary School', 'Waterford Township School District- Waterford Elementary School', 'Penns Grove - Carneys Point Regional School District- Penns Grove Middle School', 'Salem City School District- Salem - John Fenwick Academy (K-2)', 'Salem City School District- Salem Middle School (3-5)', 'Hamilton Township School District- Mercerville Elementary School', 'Hamilton Township School District- Sayen Elementary School', 'Hamilton Township School District-Alexander Elementary School', 'Haddon Township School District-Van Sciver Elementary School', 'Haddon Township School District-Strawbridge Elementary School', 'Haddon Township School District-Edison Elementary School', 'Haddon Township School District-Clyde Jennings Elementary School', 'Haddon Township School District- Stoy Elementary School', 'Central Jersey College Prep', 'Penns Grove - P.W. Carleton Elementary', 'Penns Grove - Field Street Elementary', 'Hoboken Dual Language Charter School (HOLA) - ES', 'Hoboken Dual Language Charter School (HOLA) - MS'];
+  const PC = { state: 'idle', list: [], res: {}, att: [], err: '', promise: null, q: '', status: 'all', years: 'current', shown: 25, matchFor: null, match: {} };
+  const PC_PAGE = 25;
+  const escAttr = v => esc(v).replace(/"/g, '&quot;');
+
+  // ── Site matching: concern "Employee Site" text → a school/district in this
+  // login's data. Same idea as Central's site matcher: significant words, the
+  // school's words must (mostly) appear in the site text, and ES/MS/HS must
+  // agree. Ambiguous or weak matches stay unmatched rather than guess.
+  const SITE_STOP = new Set(['school', 'schools', 'district', 'public', 'the', 'of', 'for', 'and', 'at', 'charter', 'township', 'twp', 'regional', 'borough', 'cmo', 'lea', 'location', 'campus', 'sd', 'inc']);
+  const SITE_GRADE = { elementary: 'es', middle: 'ms', high: 'hs', es: 'es', ms: 'ms', hs: 'hs' };
+  function siteWords(s) {
+    return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').split(' ')
+      .map(w => SITE_GRADE[w] || w).filter(w => w.length > 1 && !SITE_STOP.has(w));
   }
-  const CENTRAL_NOTE = 'Opens the Central Team Portal in a new tab. The first time in this browser, sign in there with the Program Team access code; after that it opens straight away and this view stays signed in.';
-  function renderConcernLinks() {
+  const gradeOf = ws => ws.filter(w => w === 'es' || w === 'ms' || w === 'hs');
+  function siteCover(needle, hay) {
+    if (!needle.length) return 0;
+    const g1 = gradeOf(needle), g2 = gradeOf(hay);
+    if (g1.length && g2.length && !g1.some(g => g2.includes(g))) return 0;
+    const set = new Set(hay);
+    const named = needle.filter(w => !SITE_GRADE[w]);
+    if (!named.length || !named.some(w => set.has(w))) return 0;
+    return needle.filter(w => set.has(w)).length / needle.length;
+  }
+  // Best unique candidate at or above `min` (ties → none).
+  function bestOf(cands, hay, min) {
+    let best = null, top = 0, tie = false;
+    cands.forEach(c => {
+      const sc = siteCover(c.words, hay);
+      if (sc > top + 1e-9) { best = c; top = sc; tie = false; }
+      else if (sc > 0 && Math.abs(sc - top) < 1e-9) tie = true;
+    });
+    return best && top >= min && !tie ? best : null;
+  }
+  function siteIndex() {
+    if (PC.matchFor === BUNDLE) return PC.siteIdx;
+    const pairs = {};
+    const add = (d, s) => { d = (d || '').trim(); s = (s || '').trim(); if (d && s) pairs[d + '||' + s] = { district: d, school: s }; };
+    (BUNDLE.attendance || []).forEach(r => add(r[ATT.DISTRICT], r[ATT.SCHOOL]));
+    (BUNDLE.scholarSurveys || []).forEach(r => add(r[STU.DISTRICT], r[STU.SCHOOL]));
+    (BUNDLE.tutorSurveys || []).forEach(r => add(r[INST.DISTRICT], r[INST.SCHOOL]));
+    const schools = Object.values(pairs).map(p => Object.assign({ words: siteWords(p.school) }, p));
+    const districts = [...new Set(schools.map(p => p.district))].map(d => ({ district: d, words: siteWords(d) }));
+    PC.matchFor = BUNDLE; PC.match = {};
+    PC.siteIdx = { schools, districts };
+    return PC.siteIdx;
+  }
+  function matchSite(raw) {
+    const key = String(raw || '').trim();
+    if (PC.matchFor === BUNDLE && key in PC.match) return PC.match[key];
+    const idx = siteIndex(), hay = siteWords(key);
+    let m = { district: '', school: '' };
+    if (hay.length) {
+      const sc = bestOf(idx.schools, hay, 0.6);
+      if (sc) m = { district: sc.district, school: sc.school };
+      else { const d = bestOf(idx.districts, hay, 0.5); if (d) m = { district: d.district, school: '' }; }
+    }
+    PC.match[key] = m;
+    return m;
+  }
+  function formSiteFor(school) {
+    if (!school) return '';
+    const opt = bestOf(CONCERN_FORM_SITES.map(o => ({ o, words: siteWords(o) })), siteWords(school), 0);
+    // The partner school's words must be covered by the form option.
+    return opt && siteCover(siteWords(school), opt.words) >= 0.6 ? opt.o : '';
+  }
+  function concernFormHref(emp, role, school) {
+    const q = new URLSearchParams();
+    const site = formSiteFor(school);
+    if (emp) q.set(CONCERN_FORM_ENTRY.emp, emp);
+    if (role) q.set(CONCERN_FORM_ENTRY.role, role);
+    if (site) q.set(CONCERN_FORM_ENTRY.site, site);
+    const qs = q.toString();
+    return CONCERN_FORM + (qs ? '?usp=pp_url&' + qs : '');
+  }
+
+  // ── Feed parsing (same columns as Central's _parseConcernsCSV) ──
+  function parseConcernFeed(text) {
+    if (/^\s*</.test(text)) throw new Error('The concerns feed did not return data.');
+    const rows = CORE.parseCSV(text);
+    let h = -1;
+    for (let i = 0; i < Math.min(5, rows.length); i++) if ((rows[i][0] || '').toLowerCase().includes('timestamp')) { h = i; break; }
+    if (h < 0) throw new Error('The concerns feed did not return the concerns sheet.');
+    const hdr = rows[h].map(x => String(x || '').replace(/\s+/g, ' ').trim());
+    const upCol = hdr.findIndex(x => /supporting documentation/i.test(x));
+    const TS = /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
+    const out = [];
+    for (let i = h + 1; i < rows.length; i++) {
+      const c = rows[i], g = j => String(c[j] || '').trim();
+      const ts = g(0).replace(/"/g, '');
+      if (!TS.test(ts)) continue;
+      const dt = new Date(ts);
+      if (isNaN(dt.getTime()) || dt.getFullYear() < 2020) continue;
+      const emp = g(5); if (!emp) continue;
+      let hr = g(17); if (hr === 'Yes') hr = 'On Watch'; if (hr === 'No') hr = 'No Action';
+      const type = g(13), other = g(14);
+      const files = [];
+      if (upCol >= 0) g(upCol).replace(/(?:[?&]id=|\/d\/)([A-Za-z0-9_-]{10,})/g, (m, id) => { if (!files.includes(id)) files.push(id); return m; });
+      out.push({
+        id: out.length, ts, dt, date: ts.split(' ')[0], emp, role: g(6), submitter: g(2).replace(/\s*\[[^\]]*@[^\]]*\]\s*$/, ''),
+        support: g(9), delivery: g(11), site: g(12), type: (type === 'Other (please explain below)' && other) ? other : type,
+        detail: g(16), hr, first: g(19), files,
+        fields: hdr.map((x, j) => [x, g(j)]).filter(([x, v], j) => x && v && j !== upCol)
+      });
+    }
+    return out;
+  }
+  function parseKeyedFeed(text, need) {
+    const rows = /^\s*</.test(text || '') ? [] : CORE.parseCSV(text || '');
+    const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase().trim());
+    if (!need.every(k => hdr.includes(k))) return [];
+    return rows.slice(1).map(r => { const o = {}; hdr.forEach((k, j) => { o[k] = String(r[j] || '').trim(); }); return o; });
+  }
+  function fetchText(url, ms) {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { signal: ctrl.signal, cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .finally(() => clearTimeout(t));
+  }
+  function loadConcerns(force) {
+    if (!isProgramView()) return Promise.resolve();
+    if (PC.promise && !force) return PC.promise;
+    PC.state = 'loading'; PC.err = '';
+    const t = Date.now();
+    PC.promise = Promise.all([
+      fetchText(CONCERNS_FEED + '?t=' + t, 45000),
+      fetchText(CONCERNS_FEED + '?tab=resolutions&t=' + t, 30000).catch(() => ''),
+      fetchText(CONCERNS_FEED + '?tab=attachments&t=' + t, 30000).catch(() => '')
+    ]).then(([c, r, a]) => {
+      PC.list = parseConcernFeed(c);
+      PC.res = {};
+      parseKeyedFeed(r, ['concern_ts', 'resolved_at']).forEach(x => { if (x.concern_ts) PC.res[x.concern_ts] = x; });
+      PC.att = parseKeyedFeed(a, ['upload_id', 'concern_ts', 'file_id']).filter(x => /^[A-Za-z0-9_-]{10,}$/.test(x.file_id));
+      PC.state = 'ready';
+    }).catch(e => {
+      PC.state = 'error'; PC.err = e && e.name === 'AbortError' ? 'The request timed out.' : (e && e.message) || 'Unknown error';
+      PC.promise = null;
+    }).then(() => {
+      if (!isProgramView()) return;
+      renderConcerns();
+      const sec = document.getElementById('tutorConcerns');
+      if (sec && document.getElementById('scholarModal').classList.contains('open')) sec.outerHTML = tutorConcernsHtml(sec.dataset.key);
+    });
+    return PC.promise;
+  }
+
+  const looseEq = (a, b) => { const x = looseName(a), y = looseName(b); if (x && x === y) return true; const f = firstLastKey(a); return !!f && f === firstLastKey(b); };
+  const isResolved = c => !!PC.res[c.ts];
+  function seasonRange() {
+    const m = /^(\d{4})-\d{2}$/.exec((CURRENT_BUNDLE && CURRENT_BUNDLE.season) || '');
+    return m ? [new Date(+m[1], 6, 1), new Date(+m[1] + 1, 6, 1)] : null;
+  }
+  function concernsInScope() {
+    return PC.list.filter(c => {
+      const m = matchSite(c.site);
+      if (SCOPE.region !== 'ALL' && (!m.district || regionOfDistrict(m.district) !== SCOPE.region)) return false;
+      if (SCOPE.district !== 'ALL' && m.district !== SCOPE.district) return false;
+      if (SCOPE.school !== 'ALL' && m.school !== SCOPE.school) return false;
+      if (SCOPE.week !== 'ALL') { const wk = weekBucket(c.date); if (!wk || wk.key !== SCOPE.week) return false; }
+      return true;
+    });
+  }
+  const statusPill = c => isResolved(c) ? '<span class="pt-pill pt-pill-good">Resolved</span>' : '<span class="pt-pill pt-pill-warn">Open</span>';
+  const fmtDay = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  function concernRowHtml(c) {
+    const n = concernFiles(c).length;
+    return `<tr>
+      <td style="white-space:nowrap">${esc(fmtDay(c.dt))}</td>
+      <td><b>${esc(c.emp)}</b>${c.role ? `<div class="pt-pc-sub">${esc(c.role)}</div>` : ''}</td>
+      <td>${esc(c.site || '—')}</td>
+      <td>${esc(c.type || '—')}</td>
+      <td>${esc(c.hr || '—')}</td>
+      <td>${statusPill(c)}</td>
+      <td style="white-space:nowrap"><button type="button" class="pt-pc-read" data-concern="${c.id}">Read${n ? ' · 📎 ' + n : ''}</button></td>
+    </tr>`;
+  }
+  function renderConcerns() {
     const el = document.getElementById('view-concerns'); if (!el || !isProgramView()) return;
     const school = SCOPE.school !== 'ALL' ? SCOPE.school : '';
-    el.innerHTML = `
-      <div class="pt-card" id="concernLinksCard">
+    const head = `
+      <div class="pt-card" id="concernLinksCard" style="margin-bottom:1.1rem">
         <div class="pt-card-title">${ICONS.users} Performance Concerns</div>
-        <p style="font-size:.85rem;color:var(--text-2)">Report a performance concern or review concerns already on record. Both open in the <b>Central Team Portal</b>, where concerns are kept with HR, so everything stays in one place.${school ? ` A new report starts with <b>${esc(school)}</b> filled in as the site.` : ''}</p>
+        <p style="font-size:.85rem;color:var(--text-2)">Concerns submitted to HR through the Performance Concern form, read live from the Central Team's records. This view is read-only and is shown only to Admin and Regional logins.</p>
         <div class="pt-central-actions">
-          <a class="pt-central-btn pt-central-btn-primary" id="concernReportBtn" href="${esc(concernReportHref('', school, ''))}" target="_blank" rel="noopener">+ Report a concern</a>
-          <a class="pt-central-btn" id="concernViewAllBtn" href="${esc(centralHref('#/talent/all'))}" target="_blank" rel="noopener">View all concerns &rarr;</a>
+          <a class="pt-central-btn pt-central-btn-primary" id="concernReportBtn" href="${esc(concernFormHref('', '', school))}" target="_blank" rel="noopener">+ Report a concern</a>
+          <button type="button" class="pt-central-btn" id="concernRefreshBtn">↻ Refresh</button>
         </div>
-        <p class="pt-central-note">To see one tutor's concern history, open their card on <b>Tutor Profiles</b> and choose <b>Open in Central</b>. ${CENTRAL_NOTE}</p>
+        <p class="pt-central-note">“Report a concern” opens the HR Performance Concern form in a new tab${school ? `, with <b>${esc(school)}</b> filled in as the site where it is on the form's list` : ''}. If Google asks you to sign in, use your NJ Tutoring Corps Google account. This dashboard stays open and signed in.</p>
+      </div>
+      <div id="concernBody"></div>`;
+    if (!document.getElementById('concernBody')) {
+      el.innerHTML = head;
+      document.getElementById('concernRefreshBtn').addEventListener('click', () => { loadConcerns(true); renderConcernBody(); });
+      el.addEventListener('input', e => { if (e.target.id === 'pcSearch') { PC.q = e.target.value; PC.shown = PC_PAGE; drawConcernTable(); } });
+      el.addEventListener('change', e => {
+        if (e.target.id === 'pcStatus') { PC.status = e.target.value; PC.shown = PC_PAGE; drawConcernTable(); }
+        if (e.target.id === 'pcYears') { PC.years = e.target.value; PC.shown = PC_PAGE; drawConcernTable(); }
+      });
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-concern]'); if (b) { openConcernEntry(+b.dataset.concern); return; }
+        if (e.target.id === 'pcMore') { PC.shown += PC_PAGE; drawConcernTable(); }
+        if (e.target.id === 'pcRetry') { loadConcerns(true); renderConcernBody(); }
+      });
+    } else {
+      const btn = document.getElementById('concernReportBtn'); if (btn) btn.href = concernFormHref('', '', school);
+    }
+    renderConcernBody();
+    if (PC.state === 'idle') loadConcerns();
+  }
+  function renderConcernBody() {
+    const body = document.getElementById('concernBody'); if (!body) return;
+    if (PC.state === 'idle' || PC.state === 'loading') { body.innerHTML = `<div class="pt-card"><p class="pt-pc-msg" id="pcLoading">Loading performance concerns…</p></div>`; return; }
+    if (PC.state === 'error') { body.innerHTML = `<div class="pt-card"><p class="pt-pc-msg" id="pcError">Performance concerns couldn't be loaded right now (${esc(PC.err)}). <button type="button" class="pt-central-btn" id="pcRetry" style="margin-left:.5rem;padding:.35rem .8rem">Try again</button></p></div>`; return; }
+    body.innerHTML = `
+      <div class="pt-grid pt-grid-4" id="pcKpis" style="margin-bottom:1.1rem"></div>
+      <div class="pt-card">
+        <div class="pt-pc-controls">
+          <input type="text" class="pt-profile-search" id="pcSearch" placeholder="Search by employee, site, concern type or submitter…" autocomplete="off" value="${esc(PC.q)}"/>
+          <select id="pcStatus" class="pt-pc-select"><option value="all">All statuses</option><option value="open">Open</option><option value="resolved">Resolved</option></select>
+          <select id="pcYears" class="pt-pc-select"><option value="current">This school year</option><option value="all">All years</option></select>
+        </div>
+        <div id="pcScopeNote" class="pt-pc-sub" style="margin:.4rem 0 .6rem"></div>
+        <div style="overflow-x:auto"><table class="pt-table" id="pcTable"><thead><tr><th>Date</th><th>Employee</th><th>Site</th><th>Concern</th><th>HR next step</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div id="pcFoot" style="margin-top:.7rem"></div>
       </div>`;
+    document.getElementById('pcStatus').value = PC.status;
+    document.getElementById('pcYears').value = PC.years;
+    drawConcernTable();
+  }
+  function drawConcernTable() {
+    const tb = document.querySelector('#pcTable tbody'); if (!tb) return;
+    let list = concernsInScope();
+    const range = seasonRange();
+    if (PC.years === 'current' && range && SCOPE.week === 'ALL') list = list.filter(c => c.dt >= range[0] && c.dt < range[1]);
+    const kpiBase = list;
+    if (PC.status !== 'all') list = list.filter(c => PC.status === 'resolved' ? isResolved(c) : !isResolved(c));
+    const q = PC.q.trim().toLowerCase();
+    if (q) list = list.filter(c => [c.emp, c.site, c.type, c.submitter, c.role, c.hr].some(v => String(v || '').toLowerCase().includes(q)));
+    list = list.slice().sort((a, b) => b.dt - a.dt);
+    const open = kpiBase.filter(c => !isResolved(c)).length;
+    const people = new Set(kpiBase.map(c => looseName(c.emp))).size;
+    const kpi = (v, l) => `<div class="pt-card"><div class="pt-kpi-val">${v}</div><div class="pt-kpi-sub">${l}</div></div>`;
+    document.getElementById('pcKpis').innerHTML = kpi(kpiBase.length, 'Concerns in this view') + kpi(open, 'Open') + kpi(kpiBase.length - open, 'Resolved') + kpi(people, 'Employees with a concern');
+    const scoped = SCOPE.region !== 'ALL' || SCOPE.district !== 'ALL' || SCOPE.school !== 'ALL';
+    const unmatched = PC.list.filter(c => !matchSite(c.site).district).length;
+    const yrs = PC.years === 'current' && range && SCOPE.week === 'ALL' ? `School year ${esc(CURRENT_BUNDLE.season)}` : SCOPE.week !== 'ALL' ? 'Selected week' : 'All years';
+    document.getElementById('pcScopeNote').innerHTML = `${yrs} · ${esc(CORE.scopeLabel ? CORE.scopeLabel(BUNDLE.identity, SCOPE) : '')}${scoped && unmatched ? ` · ${unmatched} concern${unmatched === 1 ? ' names a site' : 's name sites'} not linked to a school here, so ${unmatched === 1 ? 'it shows' : 'they show'} only with All locations selected` : ''}`;
+    tb.innerHTML = list.length ? list.slice(0, PC.shown).map(concernRowHtml).join('')
+      : `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:1rem">No performance concerns ${q || PC.status !== 'all' ? 'match these filters' : 'in this view'}.</td></tr>`;
+    document.getElementById('pcFoot').innerHTML = list.length > PC.shown
+      ? `<button type="button" class="pt-central-btn" id="pcMore" style="padding:.4rem .9rem">Show more (${list.length - PC.shown} more)</button>` : (list.length ? `<span class="pt-pc-sub">${list.length} concern${list.length === 1 ? '' : 's'}</span>` : '');
+  }
+  function concernFiles(c) {
+    const portal = PC.att.filter(a => a.concern_ts === c.ts && (!a.employee || looseName(a.employee) === looseName(c.emp)))
+      .sort((a, b) => String(a.uploaded_at).localeCompare(String(b.uploaded_at)));
+    return c.files.map((id, i) => ({ file_id: id, file_name: 'Form upload ' + (i + 1) })).concat(portal);
+  }
+  function openConcernEntry(id, backKey) {
+    const c = PC.list[id]; if (!c || !isProgramView()) return;
+    const r = PC.res[c.ts], files = concernFiles(c);
+    document.getElementById('scholarModalName').textContent = 'Performance concern · ' + c.emp;
+    document.getElementById('scholarModalBody').innerHTML = `
+      ${backKey ? `<button type="button" class="pt-central-btn" data-tutor-back="${escAttr(backKey)}" style="padding:.35rem .8rem;margin-bottom:.8rem">&larr; Back to tutor profile</button>` : ''}
+      <div class="pt-scholar-section" id="pcEntry">
+        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">${statusPill(c)}<span style="font-size:.85rem;color:var(--text-2)">Submitted ${esc(c.ts)}${c.submitter ? ' by <b>' + esc(c.submitter) + '</b>' : ''}</span></div>
+        ${r ? `<p style="font-size:.82rem;color:var(--text-2);margin-top:.5rem">Resolved${r.resolved_by ? ' by <b>' + esc(r.resolved_by) + '</b>' : ''}${r.resolved_at ? ' on ' + esc(r.resolved_at) : ''}${r.reason ? ' · ' + esc(r.reason) : ''}</p>` : ''}
+      </div>
+      <div class="pt-scholar-section">
+        <div class="pt-scholar-section-title">Full form entry</div>
+        <table class="pt-table pt-pc-fields"><tbody>${c.fields.map(([h, v]) => `<tr><th>${esc(h)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+      </div>
+      <div class="pt-scholar-section">
+        <div class="pt-scholar-section-title">Attachments (${files.length})</div>
+        ${files.length ? `<ul class="pt-pc-files">${files.map(f => `<li><a href="https://drive.google.com/file/d/${encodeURIComponent(f.file_id)}/view" target="_blank" rel="noopener">📎 ${esc(f.file_name || 'File')}</a>${f.uploaded_by ? ` <span class="pt-pc-sub">· added by ${esc(f.uploaded_by)}</span>` : ''}</li>`).join('')}</ul>
+          <p class="pt-pc-sub">Files open in Google Drive; sign in with your NJ Tutoring Corps Google account if asked.</p>` : '<p class="pt-pc-sub">No screenshots or photos attached.</p>'}
+      </div>`;
+    document.getElementById('scholarModal').classList.add('open');
+  }
+  function tutorConcernsHtml(key) {
+    if (!isProgramView()) return '';
+    const t = TUTOR_PROFILES.find(x => tutorKey(x) === key); if (!t) return '';
+    const report = `<a class="pt-central-btn pt-central-btn-primary" href="${esc(concernFormHref(t.name, 'Tutor', t.school || t.schoolList[0] || ''))}" target="_blank" rel="noopener">+ Report a concern for ${esc(t.name)}</a>`;
+    let inner;
+    if (PC.state === 'ready') {
+      const mine = PC.list.filter(c => looseEq(c.emp, t.name)).sort((a, b) => b.dt - a.dt);
+      inner = mine.length ? `<table class="pt-table"><thead><tr><th>Date</th><th>Site</th><th>Concern</th><th>HR next step</th><th>Status</th><th></th></tr></thead><tbody>
+          ${mine.map(c => `<tr><td style="white-space:nowrap">${esc(fmtDay(c.dt))}</td><td>${esc(c.site || '—')}</td><td>${esc(c.type || '—')}</td><td>${esc(c.hr || '—')}</td><td>${statusPill(c)}</td><td><button type="button" class="pt-pc-read" data-concern="${c.id}" data-back="${escAttr(key)}">Read${concernFiles(c).length ? ' · 📎 ' + concernFiles(c).length : ''}</button></td></tr>`).join('')}
+        </tbody></table>` : `<p style="font-size:.85rem;color:var(--muted)">No performance concerns on record for ${esc(t.name)}.</p>`;
+    } else if (PC.state === 'error') {
+      inner = `<p style="font-size:.85rem;color:var(--muted)">Performance concerns couldn't be loaded right now. Try again from the Performance Concerns tab.</p>`;
+    } else {
+      inner = `<p style="font-size:.85rem;color:var(--muted)">Loading performance concerns…</p>`;
+    }
+    return `<div class="pt-scholar-section" id="tutorConcerns" data-key="${escAttr(key)}">
+        <div class="pt-scholar-section-title">Performance Concerns</div>
+        ${inner}
+        <div class="pt-central-actions">${report}</div>
+      </div>`;
+  }
+  // One delegated listener on the shared detail modal (tutor → concern → back).
+  function wireConcernModal() {
+    const body = document.getElementById('scholarModalBody');
+    if (!body || body.dataset.pcWired) return;
+    body.dataset.pcWired = '1';
+    body.addEventListener('click', e => {
+      if (!isProgramView()) return;
+      const b = e.target.closest('[data-concern]');
+      if (b) { openConcernEntry(+b.dataset.concern, b.dataset.back || ''); return; }
+      const back = e.target.closest('[data-tutor-back]');
+      if (back) openTutorDetail(back.dataset.tutorBack);
+    });
   }
 
   // Survey pages — every comment in the current view, grouped by the person
@@ -1701,7 +1989,7 @@
       ${isProgramView() ? '<div id="view-concerns" class="pt-view"></div>' : ''}`;
     renderSummary();
     renderAttendance();
-    if (isProgramView()) { renderTutorAttendance(); renderTutorProfiles(); renderConcernLinks(); }
+    if (isProgramView()) { renderTutorAttendance(); renderTutorProfiles(); renderConcerns(); }
     renderSurveyView('scholar', scopedScholarSurveys(), STU,
       { c1: 'CONFIDENCE', c2: 'ENJOYMENT', c3: 'LEARNING' },
       ['How confident scholars felt they understood the material', 'How much scholars enjoyed the session', 'How much scholars felt they learned']);

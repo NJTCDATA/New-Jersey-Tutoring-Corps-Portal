@@ -87,6 +87,7 @@
       margin-top: .75rem; display: none;
     }
     .error-msg.show { display: block; }
+    .error-msg.info { background: rgba(0,77,153,.07); border-color: rgba(0,77,153,.22); color: var(--blue2); }
     .btn-enter {
       margin-top: 1.25rem; width: 100%; padding: .9375rem;
       background: linear-gradient(135deg, var(--blue), var(--blue2));
@@ -195,8 +196,8 @@
         }
         history.replaceState(null, '', window.location.pathname);
         const errMsgEl = document.getElementById('errorMsg');
-        errMsgEl.textContent = 'Sign in with your Central Team access code to open the Central Team Portal.';
-        errMsgEl.classList.add('show');
+        errMsgEl.textContent = 'You are still signed in to your other portal. To open the Central Team Portal in this tab, enter your Central Team access code.';
+        errMsgEl.classList.add('show', 'info');
       } else {
         // Check for existing valid session and auto-redirect
         const existing = await NJTCAuth.currentSession();
@@ -216,6 +217,7 @@
       }
 
       function showError(msg) {
+        errMsg.classList.remove('info');
         errMsg.textContent = msg || 'Invalid access code.';
         errMsg.classList.add('show');
         input.classList.add('error');
