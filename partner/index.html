@@ -185,6 +185,14 @@
   .pt-nav-btn-primary{background:var(--gold);border-color:var(--gold);color:var(--navy)}
   .pt-nav-btn-primary:hover{background:var(--gold-lite);color:var(--navy)}
 
+  /* Performance Concerns — Program view (Admin / Regional) links into Central */
+  .pt-central-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.9rem}
+  .pt-central-btn{display:inline-flex;align-items:center;gap:.4rem;padding:.6rem 1.05rem;border-radius:10px;font-size:.85rem;font-weight:700;text-decoration:none;font-family:inherit;border:1.5px solid var(--blue);color:var(--blue);background:#fff}
+  .pt-central-btn:hover{background:var(--prog-bg)}
+  .pt-central-btn-primary{background:var(--blue);color:#fff}
+  .pt-central-btn-primary:hover{background:var(--blue-mid);color:#fff}
+  .pt-central-note{font-size:.75rem;color:var(--muted);margin-top:.75rem;line-height:1.5}
+
   /* ── Partner lenses: attention panel, school tiles, contacts, collapsibles ── */
   .pt-hero-row{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;position:relative;z-index:1}
   .pt-crumb{display:inline-flex;align-items:center;gap:.35rem;margin-bottom:.5rem;font-size:.78rem;font-weight:700;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:.25rem .7rem;cursor:pointer;font-family:inherit}
@@ -382,6 +390,7 @@
   <div class="pt-tab" data-view="tutor">Tutor Survey Details</div>
   <div class="pt-tab" data-view="profiles">Scholar Profiles</div>
   <div class="pt-tab" data-view="tutorProfiles" data-program-only hidden>Tutor Profiles</div>
+  <div class="pt-tab" data-view="concerns" data-program-only hidden>Performance Concerns</div>
 </div>
 
 <div class="pt-scope-bar" id="seasonBar" style="position:static" hidden>
@@ -411,10 +420,10 @@
   </div>
 </footer>
 
-<script src="../auth/auth.js?v=1"></script>
-<script src="../auth/partner-guard.js?v=1"></script>
+<script src="../auth/auth.js?v=2"></script>
+<script src="../auth/partner-guard.js?v=2"></script>
 <script src="./partner-report.js?v=12"></script>
-<script src="./app.js?v=12"></script>
+<script src="./app.js?v=13"></script>
 <script src="./pie-bot.js?v=9"></script>
 <script src="./tour.js?v=6"></script>
 </body>

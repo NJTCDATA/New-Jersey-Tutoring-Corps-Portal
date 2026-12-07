@@ -4,6 +4,15 @@ const NJTCAuth = (() => {
   const BASE        = '/New-Jersey-Tutoring-Corps-Portal';
   const CODES_URL   = BASE + '/auth/codes.json';
   const PARTNER_CODES_URL = BASE + '/auth/partner-codes.json';
+  // One saved sign-in per portal, so the same browser can stay signed in to the
+  // Partner/Program view and the Central Team Portal at the same time (the
+  // Program view links into Central). NJTC_SESSION stays the active one.
+  const SLOT_PREFIX = 'NJTC_SESSION__';
+  const familyOf = dept => dept === 'partner' ? 'partner' : dept === 'onsite' ? 'onsite' : 'central';
+  const FAMILIES = ['central', 'partner', 'onsite'];
+  function deptOfToken(token) {
+    try { return JSON.parse(atob(token)).dept || ''; } catch (e) { return ''; }
+  }
 
   // ── Storage: tries localStorage, sessionStorage, then in-memory ──────────
   let _memStore = {};
@@ -33,7 +42,7 @@ const NJTCAuth = (() => {
       const hash = window.location.hash;
       if (hash && hash.startsWith('#t=')) {
         const token = decodeURIComponent(hash.slice(3));
-        storageSet(SESSION_KEY, token);
+        saveSession(token);
         // Clean the URL without reloading
         history.replaceState(null, '', window.location.pathname + window.location.search);
         return token;
@@ -72,9 +81,43 @@ const NJTCAuth = (() => {
     } catch { return null; }
   }
 
-  function saveSession(token)  { storageSet(SESSION_KEY, token); }
+  function saveSession(token) {
+    // Keep the sign-in being replaced in its own portal's slot first (e.g. a
+    // Partner/Program sign-in from before slots existed), so signing in to
+    // Central never signs this browser out of the Partner view.
+    const prev = storageGet(SESSION_KEY);
+    if (prev && prev !== token) {
+      const prevDept = deptOfToken(prev);
+      if (prevDept && familyOf(prevDept) !== familyOf(deptOfToken(token))) {
+        storageSet(SLOT_PREFIX + familyOf(prevDept), prev);
+      }
+    }
+    storageSet(SESSION_KEY, token);
+    const dept = deptOfToken(token);
+    if (dept) storageSet(SLOT_PREFIX + familyOf(dept), token);
+  }
   function getStoredToken()    { return loadTokenFromHash() || storageGet(SESSION_KEY); }
-  function clearSession()      { storageRemove(SESSION_KEY); }
+  // Signing out (or a forced re-login) signs out of every portal in this browser.
+  function clearSession()      { storageRemove(SESSION_KEY); FAMILIES.forEach(f => storageRemove(SLOT_PREFIX + f)); }
+
+  // The valid session for one portal ('central' | 'partner' | 'onsite'):
+  // the active sign-in if it belongs to that portal, otherwise that portal's
+  // own saved sign-in (which then becomes the active one). null if neither.
+  async function sessionFor(family) {
+    const active = getStoredToken();
+    const a = active ? await verifyToken(active) : null;
+    if (a && familyOf(a.dept) === family) {
+      if (storageGet(SLOT_PREFIX + family) !== active) storageSet(SLOT_PREFIX + family, active);
+      return a;
+    }
+    // The active sign-in is for another portal: make sure it's kept in its slot
+    if (a && storageGet(SLOT_PREFIX + familyOf(a.dept)) !== active) storageSet(SLOT_PREFIX + familyOf(a.dept), active);
+    const saved = storageGet(SLOT_PREFIX + family);
+    const s = saved ? await verifyToken(saved) : null;
+    if (s && familyOf(s.dept) === family) { storageSet(SESSION_KEY, saved); return s; }
+    if (saved) storageRemove(SLOT_PREFIX + family);   // expired or tampered
+    return null;
+  }
 
   async function login(enteredCode) {
     const raw = enteredCode.trim();
@@ -135,5 +178,5 @@ const NJTCAuth = (() => {
     window.location.href = BASE + '/index.html?signout=1';
   }
 
-  return { login, currentSession, logout, clearSession, getStoredToken };
+  return { login, currentSession, sessionFor, familyOf, logout, clearSession, getStoredToken };
 })();

@@ -18,7 +18,7 @@
     return;
   }
 
-  const session = await NJTCAuth.currentSession();
+  const session = NJTCAuth.sessionFor ? await NJTCAuth.sessionFor('partner') : await NJTCAuth.currentSession();
 
   if (!session || session.dept !== 'partner' || !session.pid) {
     window.location.replace(BASE + '/index.html');

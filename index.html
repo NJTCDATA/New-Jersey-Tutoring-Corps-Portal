@@ -158,7 +158,7 @@
     </div>
   </div>
 
-  <script src="./auth/auth.js?v=3"></script>
+  <script src="./auth/auth.js?v=4"></script>
   <script>
     const BASE = '/New-Jersey-Tutoring-Corps-Portal';
 
@@ -183,6 +183,19 @@
         history.replaceState(null, '', window.location.pathname);
         const errMsgEl = document.getElementById('errorMsg');
         errMsgEl.textContent = 'Your session needs to be renewed — please sign in again.';
+        errMsgEl.classList.add('show');
+      } else if (params.get('for') === 'central') {
+        // Sent here by the Central Team Portal (e.g. from a link in the Program
+        // view): go straight in with a saved Central sign-in, otherwise show the
+        // sign-in box — never bounce back to the portal this browser is in.
+        const central = NJTCAuth.sessionFor ? await NJTCAuth.sessionFor('central') : null;
+        if (central) {
+          route(central.dept, NJTCAuth.getStoredToken());
+          return;
+        }
+        history.replaceState(null, '', window.location.pathname);
+        const errMsgEl = document.getElementById('errorMsg');
+        errMsgEl.textContent = 'Sign in with your Central Team access code to open the Central Team Portal.';
         errMsgEl.classList.add('show');
       } else {
         // Check for existing valid session and auto-redirect
