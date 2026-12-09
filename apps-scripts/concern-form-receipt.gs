@@ -84,35 +84,84 @@ const ATTACH_VIEWERS       = [HR_EMAIL].concat(MANAGEMENT_EMAILS, REGIONS.NE, RE
 const FORM_UPLOAD_QUESTION = 'Supporting Documentation (Screenshots/Photos)';
 
 // ── Site → Region Mapping ─────────────────────────────────────────────────────
+// Used to route a concern email to the right Regional Program Manager pair when
+// the submitter is not one of them. Matched against the form's
+// "Employee Site/Location" answer (lower-cased, "contains"). The FIRST match wins,
+// so specific names come before short or generic ones. A site that matches
+// nothing still reaches HR, and the email goes to all four Regional PMs.
+//
+// Matches the portal's SY 26-27 school list (33 schools in 13 districts, plus
+// Asbury Park) and its regions: South-West = Andrea's districts, North-East =
+// Taneisha's. Older sites from past years are kept at the end of each region.
 const SITE_REGION_MAP = [
-  { match: 'ilearn',         region: 'NE' },
-  { match: 'paterson',       region: 'NE' },
-  { match: 'pcsst',          region: 'NE' },
-  { match: 'hoboken',        region: 'NE' },
-  { match: 'hola',           region: 'NE' },
-  { match: 'middlesex',      region: 'NE' },
-  { match: 'stem',           region: 'NE' },
-  { match: 'central jersey', region: 'NE' },
-  { match: 'penns grove',        region: 'SW' },
-  { match: 'p.w. carleton',      region: 'SW' },
-  { match: 'field street',       region: 'SW' },
-  { match: 'carleton',           region: 'SW' },
-  { match: 'gloucester',         region: 'SW' },
-  { match: 'global leadership',  region: 'SW' },
-  { match: 'glaw',               region: 'SW' },
-  { match: 'string theory',      region: 'SW' },
-  { match: 'american paradigm',  region: 'SW' },
-  { match: 'first philadelphia', region: 'SW' },
-  { match: 'hamilton',           region: 'SW' },
-  { match: 'haddon',             region: 'SW' },
-  { match: 'waterford',          region: 'SW' },
-  { match: 'atco',               region: 'SW' },
-  { match: 'monmouth',           region: 'SW' },
-  { match: 'pemberton',          region: 'SW' },
-  { match: 'riverton',           region: 'SW' },
-  { match: 'lawrence',           region: 'SW' },
-  { match: 'salem',              region: 'SW' },
-  { match: 'clinton',            region: 'SW' },
+  // ── South-West · SY 26-27 ──
+  { match: 'berlin',                  region: 'SW' },  // Berlin Borough — Berlin Community School
+  { match: 'global leadership',       region: 'SW' },  // Global Leadership Academy Charter Schools
+  { match: 'glaw',                    region: 'SW' },
+  { match: 'gla-',                    region: 'SW' },  // "GLA- West"
+  { match: 'gla -',                   region: 'SW' },
+  { match: 'gloucester',              region: 'SW' },  // Gloucester Township School District
+  { match: 'blackwood',               region: 'SW' },  //   Blackwood ES
+  { match: 'erial elementary',        region: 'SW' },  //   Erial ES
+  { match: 'erial es',                region: 'SW' },
+  { match: 'lilley',                  region: 'SW' },  //   JW Lilley ES
+  { match: 'loring flemming',         region: 'SW' },  //   Loring Flemming ES
+  { match: 'haddon',                  region: 'SW' },  // Haddon Township
+  { match: 'clyde s jennings',        region: 'SW' },  //   Clyde S Jennings ES
+  { match: 'clyde s. jennings',       region: 'SW' },
+  { match: 'jennings elementary',     region: 'SW' },
+  { match: 'stoy elementary',         region: 'SW' },  //   Stoy ES
+  { match: 'stoy es',                 region: 'SW' },
+  { match: 'strawbridge',             region: 'SW' },  //   Strawbridge ES
+  { match: 'thomas edison',           region: 'SW' },  //   Thomas Edison ES
+  { match: 'van sciver',              region: 'SW' },  //   Van Sciver ES
+  { match: 'hamilton',                region: 'SW' },  // Hamilton Township
+  { match: 'greenwood',               region: 'SW' },  //   Greenwood ES
+  { match: 'leap academy',            region: 'SW' },  // LEAP Academy University Charter School-Camden
+  { match: 'lawrence',                region: 'SW' },  // Lawrence Township — Lawrence Intermediate
+  { match: 'pemberton',               region: 'SW' },  // Pemberton Township
+  { match: 'denbo',                   region: 'SW' },  //   Denbo-Crichton School
+  { match: 'crichton',                region: 'SW' },
+  { match: 'penns grove',             region: 'SW' },  // Penns Grove - Carneys Point
+  { match: 'carneys point',           region: 'SW' },
+  { match: 'field street',            region: 'SW' },  //   Field Street ES
+  { match: 'string theory',           region: 'SW' },  // String Theory Schools
+  { match: 'philadelphia charter',    region: 'SW' },  //   The Philadelphia Charter School for Arts & Sciences
+  // ── South-West · earlier years ──
+  { match: 'p.w. carleton',           region: 'SW' },
+  { match: 'carleton',                region: 'SW' },
+  { match: 'american paradigm',       region: 'SW' },
+  { match: 'first philadelphia',      region: 'SW' },
+  { match: 'first philly',            region: 'SW' },
+  { match: 'waterford',               region: 'SW' },
+  { match: 'atco',                    region: 'SW' },
+  { match: 'monmouth',                region: 'SW' },
+  { match: 'riverton',                region: 'SW' },
+  { match: 'salem',                   region: 'SW' },
+  { match: 'clinton township',        region: 'SW' },
+
+  // ── North-East · SY 26-27 ──
+  { match: 'ilearn',                  region: 'NE' },  // iLearn CMO — Bergen ES/MS, Clifton ES/MS/HS,
+  { match: 'i-learn',                 region: 'NE' },  //   Hudson ES/MS, Passaic ES/MS, Paterson ES/MS,
+  { match: 'silk city',               region: 'NE' },  //   Paterson Silk City
+  { match: 'lyndhurst',               region: 'NE' },  // Lyndhurst — Lyndhurst Middle School
+  { match: 'vernon',                  region: 'NE' },  // Vernon Township
+  { match: 'glen meadow',             region: 'NE' },  //   Glen Meadow
+  { match: 'lounsberry',              region: 'NE' },  //   Lounsberry Hollow
+  { match: 'asbury park',             region: 'NE' },  // Asbury Park
+  // ── North-East · earlier years ──
+  { match: 'paterson',                region: 'NE' },
+  { match: 'pcsst',                   region: 'NE' },
+  { match: 'hoboken',                 region: 'NE' },
+  { match: 'middlesex',               region: 'NE' },
+  { match: 'central jersey',          region: 'NE' },
+  // Short names last, so they never win over a longer match above.
+  { match: 'hudson',                  region: 'NE' },  // iLearn campus written without "iLearn"
+  { match: 'bergen',                  region: 'NE' },
+  { match: 'passaic',                 region: 'NE' },
+  { match: 'clifton',                 region: 'NE' },
+  { match: 'hola',                    region: 'NE' },
+  { match: 'clinton',                 region: 'SW' },
 ];
 
 // ── Web App: CSV endpoint ─────────────────────────────────────────────────────
