@@ -2642,6 +2642,8 @@
       try {
         const c = JSON.parse(localStorage.getItem(HR_CACHE_KEY)||'null');
         if (c && c.ts && (Date.now()-c.ts) < HR_TTL_MS && c.rows && c.rows.length) {
+          window._njtcHRSource = c.src || 'cache';
+          window._njtcHRFetchNote = c.note || '';
           _hrOverlayLive(c.rows);
           _hrStatus = 'live';
           _hrFetched = true;
@@ -2674,18 +2676,28 @@
     try {
       // First source that returns a parsable Master List wins (export = live sheet).
       let rows = [], res = { ok: false };
+      // Why each source failed — shown on the DOL report so HR can see the cause.
+      const _notes = [];
+      window._njtcHRSource = '';
       for (const u of urls) {
+        const _lbl = u.includes('/export') ? 'live sheet' : 'published copy';
         try {
-          const r = await fetch(u, {signal: AbortSignal.timeout(10000)});
-          if (!r.ok) continue;
+          const r = await fetch(u, {signal: AbortSignal.timeout(15000)});
+          if (!r.ok) { _notes.push(_lbl + ': HTTP ' + r.status); continue; }
           const parsed = _parseHRMaster(await r.text());
           if (parsed.length) { rows = parsed; res = r; window._njtcHRSource = u.includes('/export') ? 'sheet' : 'published'; break; }
-        } catch(_u) { /* try next source */ }
+          _notes.push(_lbl + ': no Master List rows (sheet not shared or wrong tab)');
+        } catch(_u) { _notes.push(_lbl + ': ' + (_u && _u.name === 'TimeoutError' ? 'timed out' : 'could not be read (network error, or the sheet is not shared "Anyone with the link can view")')); }
       }
+      if (rows.length) {
+        const _yrs = [...new Set(rows.map(r => r.yr))].sort();
+        _notes.push('loaded from ' + (window._njtcHRSource === 'sheet' ? 'live sheet' : 'published copy') + ', years: ' + _yrs.join(', '));
+      }
+      window._njtcHRFetchNote = _notes.join('; ');
       console.log('[HR Profiles] Master List source:', window._njtcHRSource || 'none');
       if (res.ok) {
         if (rows.length > 0) {
-          try { localStorage.setItem(HR_CACHE_KEY, JSON.stringify({ts:Date.now(),rows})); } catch(e){}
+          try { localStorage.setItem(HR_CACHE_KEY, JSON.stringify({ts:Date.now(),rows,src:window._njtcHRSource,note:window._njtcHRFetchNote})); } catch(e){}
           _hrOverlayLive(rows);
           _hrStatus = 'live';
           console.log('[HR Profiles] Live sheet loaded: '+rows.length+' rows');
