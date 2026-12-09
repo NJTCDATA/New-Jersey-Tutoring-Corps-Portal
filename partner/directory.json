@@ -700,6 +700,203 @@
       ],
       "region": "North-East",
       "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-berlin-community-school-lindsay-hickman",
+      "name": "Lindsay Hickman",
+      "title": "Berlin Community School Principal",
+      "level": "Partner Contact",
+      "scopeType": "district",
+      "district": "Berlin Community School",
+      "schools": [
+        "ALL"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-berlin-community-school-jennifer-carullo",
+      "name": "Jennifer Carullo",
+      "title": "Technology Coach/CER Coordinator",
+      "level": "Partner Contact",
+      "scopeType": "district",
+      "district": "Berlin Community School",
+      "schools": [
+        "ALL"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-gloucester-township-school-district-jacob-lessman",
+      "name": "Jacob Lessman",
+      "title": "Blackwood Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Gloucester Township School District",
+      "schools": [
+        "Blackwood Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-gloucester-township-school-district-edward-ferguson",
+      "name": "Edward Ferguson",
+      "title": "Erial Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Gloucester Township School District",
+      "schools": [
+        "Erial Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-gloucester-township-school-district-robert-holmes",
+      "name": "Robert Holmes",
+      "title": "JW Lilley Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Gloucester Township School District",
+      "schools": [
+        "JW Lilley Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-gloucester-township-school-district-tiffani-gordon",
+      "name": "Tiffani (Joi) Gordon",
+      "title": "Loring Flemming Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Gloucester Township School District",
+      "schools": [
+        "Loring Flemming Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-haddon-township-lori-massey",
+      "name": "Lori Massey",
+      "title": "Clyde S Jennings & Stoy Elementary Schools Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Haddon Township",
+      "schools": [
+        "Clyde S Jennings Elementary School",
+        "Stoy Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-haddon-township-caroline-lunsford",
+      "name": "Caroline Lunsford",
+      "title": "Strawbridge & Thomas Edison Elementary Schools Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Haddon Township",
+      "schools": [
+        "Strawbridge Elementary School",
+        "Thomas Edison Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-haddon-township-don-pullano",
+      "name": "Don Pullano",
+      "title": "Van Sciver Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Haddon Township",
+      "schools": [
+        "Van Sciver Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-lawrence-township-schools-gregg-zenerovitz",
+      "name": "Gregg Zenerovitz",
+      "title": "Lawrence Intermediate School Assistant Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Lawrence Township Schools",
+      "schools": [
+        "Lawrence Intermediate School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-pemberton-twp-schools-brett-thorp",
+      "name": "Brett Thorp",
+      "title": "Denbo-Crichton Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Pemberton Twp Schools",
+      "schools": [
+        "Pemberton Township-Denbo-Crichton School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-penns-grove-carneys-point-regional-school-district-mary-kwiatkowski",
+      "name": "Dr. Mary Kwiatkowski",
+      "title": "Field Street Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Penns Grove - Carneys Point Regional School District",
+      "schools": [
+        "Field Street Elementary School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-penns-grove-carneys-point-regional-school-district-cameron-baynes",
+      "name": "Dr. Cameron Baynes",
+      "title": "Paul W Carleton Elementary School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Penns Grove - Carneys Point Regional School District",
+      "schools": [
+        "Paul W Carleton Elementary"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-penns-grove-carneys-point-regional-school-district-abner-mendoza",
+      "name": "Abner Mendoza",
+      "title": "Penns Grove Middle School Principal",
+      "level": "Partner Contact",
+      "scopeType": "school",
+      "district": "Penns Grove - Carneys Point Regional School District",
+      "schools": [
+        "Penns Grove Middle School"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
+    },
+    {
+      "id": "partner-string-theory-schools-matthew-ciarrochi",
+      "name": "Matthew Ciarrochi",
+      "title": "Assistant Principal",
+      "level": "Partner Contact",
+      "scopeType": "district",
+      "district": "String Theory Schools",
+      "schools": [
+        "ALL"
+      ],
+      "region": "South-West",
+      "pearlStatus": "ready"
     }
   ]
 }
