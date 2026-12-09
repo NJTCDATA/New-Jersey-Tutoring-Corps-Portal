@@ -1427,7 +1427,13 @@
   // setting is on — it went stale (no 2026-2027 rows, SY 25-26 still "Active"). Read the
   // sheet itself via the export endpoint first (same as the Onsite Tracker; needs
   // "Anyone with the link can view"), and fall back to the published copy.
-  const HR_SHEET_ID   = '1nH7O3NICIju_7ENR6DOG9mZWb_VGriS89VTVvGY2-gk';
+  // "HR Dashboard Data" — the sheet whose "Publish to web" link is HR_2PACX above.
+  // (The ID used before Dec 9, 2026 pointed at a different sheet, so the live read always
+  // failed and the portal fell back to the stale published copy.)
+  const HR_SHEET_ID   = '1AKIEb7Xu_GTFLXV-ivK92w1s0-8YYeTyqnzbLjnBIFk';
+  // Master List tab ids to try: the gid in HR's current sheet link first, then the
+  // long-standing one. Whichever returns the newest Academic Year is used.
+  const HR_GID_CANDIDATES = ['1170405259', HR_GID_MASTER];
   const HR_CACHE_KEY  = 'njtc_hr_live_v4';
   const HR_TTL_MS     = 10 * 60 * 1000;  // 10-min cache — live changes visible within 10 min
 
@@ -2642,6 +2648,8 @@
       try {
         const c = JSON.parse(localStorage.getItem(HR_CACHE_KEY)||'null');
         if (c && c.ts && (Date.now()-c.ts) < HR_TTL_MS && c.rows && c.rows.length) {
+          window._njtcHRSource = c.src || 'cache';
+          window._njtcHRFetchNote = c.note || '';
           _hrOverlayLive(c.rows);
           _hrStatus = 'live';
           _hrFetched = true;
@@ -2668,24 +2676,47 @@
     }
     const bust = force ? '&t='+Date.now() : '';
     const urls = [
-      `https://docs.google.com/spreadsheets/d/${HR_SHEET_ID}/export?format=csv&gid=${HR_GID_MASTER}`,
-      `https://docs.google.com/spreadsheets/d/e/${HR_2PACX}/pub?output=csv&gid=${HR_GID_MASTER}${bust}`,
+      ...HR_GID_CANDIDATES.map(g => `https://docs.google.com/spreadsheets/d/${HR_SHEET_ID}/export?format=csv&gid=${g}`),
+      ...HR_GID_CANDIDATES.map(g => `https://docs.google.com/spreadsheets/d/e/${HR_2PACX}/pub?output=csv&gid=${g}${bust}`),
     ];
+    // Current Academic Year by date (Aug–Dec → that fall's SY) — a source holding it is
+    // taken right away; otherwise the source with the newest year (then most rows) wins.
+    const _now = new Date();
+    const _cy  = _now.getMonth() >= 7 ? _now.getFullYear() : _now.getFullYear() - 1;
+    const _curSY = `${_cy}-${_cy + 1}`;
+    const _maxYr = rs => rs.map(r => r.yr).filter(y => /^\d{4}-\d{4}$/.test(y)).sort().pop() || '';
     try {
       // First source that returns a parsable Master List wins (export = live sheet).
       let rows = [], res = { ok: false };
+      // Why each source failed — shown on the DOL report so HR can see the cause.
+      const _notes = [];
+      window._njtcHRSource = '';
       for (const u of urls) {
+        const _lbl = (u.includes('/export') ? 'live sheet' : 'published copy') + ' tab ' + (u.match(/gid=(\d+)/) || [])[1];
         try {
-          const r = await fetch(u, {signal: AbortSignal.timeout(10000)});
-          if (!r.ok) continue;
+          const r = await fetch(u, {signal: AbortSignal.timeout(15000)});
+          if (!r.ok) { _notes.push(_lbl + ': HTTP ' + r.status); continue; }
           const parsed = _parseHRMaster(await r.text());
-          if (parsed.length) { rows = parsed; res = r; window._njtcHRSource = u.includes('/export') ? 'sheet' : 'published'; break; }
-        } catch(_u) { /* try next source */ }
+          if (parsed.length) {
+            const better = !rows.length || _maxYr(parsed) > _maxYr(rows)
+              || (_maxYr(parsed) === _maxYr(rows) && parsed.length > rows.length);
+            if (better) { rows = parsed; res = r; window._njtcHRSource = u.includes('/export') ? 'sheet' : 'published'; }
+            if (_maxYr(parsed) >= _curSY) break;
+            _notes.push(_lbl + ': newest year ' + _maxYr(parsed));
+            continue;
+          }
+          _notes.push(_lbl + ': no Master List rows (not shared, or a different tab)');
+        } catch(_u) { _notes.push(_lbl + ': ' + (_u && _u.name === 'TimeoutError' ? 'timed out' : 'could not be read (network error, or the sheet is not shared "Anyone with the link can view")')); }
       }
+      if (rows.length) {
+        const _yrs = [...new Set(rows.map(r => r.yr))].sort();
+        _notes.push('loaded from ' + (window._njtcHRSource === 'sheet' ? 'live sheet' : 'published copy') + ', years: ' + _yrs.join(', '));
+      }
+      window._njtcHRFetchNote = _notes.join('; ');
       console.log('[HR Profiles] Master List source:', window._njtcHRSource || 'none');
       if (res.ok) {
         if (rows.length > 0) {
-          try { localStorage.setItem(HR_CACHE_KEY, JSON.stringify({ts:Date.now(),rows})); } catch(e){}
+          try { localStorage.setItem(HR_CACHE_KEY, JSON.stringify({ts:Date.now(),rows,src:window._njtcHRSource,note:window._njtcHRFetchNote})); } catch(e){}
           _hrOverlayLive(rows);
           _hrStatus = 'live';
           console.log('[HR Profiles] Live sheet loaded: '+rows.length+' rows');

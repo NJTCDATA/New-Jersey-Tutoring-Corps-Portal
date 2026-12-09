@@ -30,6 +30,153 @@
     },
   ];
 
+  // ── SY 2026-2027 HR Employee Census snapshot ────────────────────────────────
+  // Source: HR Dashboard Data workbook, "Master List" tab, Academic Year 2026-2027
+  // (133 rows, uploaded by HR Dec 9, 2026). Used by the "HR Employee Census" hire-date
+  // view ONLY when the live Master List did not deliver 2026-2027 rows (sheet not
+  // reachable, or only the out-of-date "Publish to web" copy came back). Live rows,
+  // when present, always win. Internal roles (Master Trainer) and pre-apprentices are
+  // dropped the same way as live rows.
+  // Columns: [Full Name, Position / Role, Active / Terminated Status,
+  //           Hire Date (ADP Census), Termination Date, Termination Date (ADP Census),
+  //           Termination Type, Termination Reason Category]
+  const SY2627_CENSUS_SNAPSHOT_DATE = 'Dec 9, 2026';
+  const SY2627_CENSUS_SNAPSHOT = [
+    ["Afshan Mir Shahid", "Certified Tutor", "Active", "10/8/2026", "", "", "", ""],
+    ["Aimee Volpe-Chojnacki", "Site Leader", "Active", "10/8/2026", "", "", "", ""],
+    ["Aliviyah Goodson", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Alyssa Lintz", "Non-cert Tutor", "Active", "10/7/2026", "", "", "", ""],
+    ["Amanda Dawson", "Non-cert Tutor", "Active", "10/8/2026", "", "", "", ""],
+    ["Andrea Felton", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Angel Blue", "Certified Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["Anne Forline", "Certified Sub Tutor", "Active", "9/24/2026", "", "", "", ""],
+    ["Arelis Rodriguez", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Avani Jimenez", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Benjamin Apell", "Non-cert Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Bernice Smallwood", "Non-cert Tutor", "Active", "9/17/2026", "", "", "", ""],
+    ["Breaunna Braxton", "Non-cert Tutor", "Active", "9/14/2026", "", "", "", ""],
+    ["Camille Rogers", "Site Leader", "Active", "10/7/2026", "", "", "", ""],
+    ["Candis Stafford", "Non-cert Tutor", "Active", "9/10/2026", "", "", "", ""],
+    ["Cara DeBonis", "Site Leader", "Active", "10/15/2026", "", "", "", ""],
+    ["Carlos Jacho", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Casey Wang", "Non-cert Tutor", "Active", "10/29/2026", "", "", "", ""],
+    ["Chelsea Ostrowski", "Dual Role", "Active", "9/21/2026", "", "", "", ""],
+    ["Chinenye Uzoma", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Christopher Pazmino", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Dametris Osbourne", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Danielle Hallahan", "Site Leader", "Active", "9/20/2026", "", "", "", ""],
+    ["David Pitshone", "Site Leader", "Active", "9/10/2026", "", "", "", ""],
+    ["David Yoon", "Certified Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Denise Myers", "Certified Tutor", "Active", "11/30/2026", "", "", "", ""],
+    ["Denise Ridoux", "Non-cert Tutor", "Active", "11/12/2026", "", "", "", ""],
+    ["Elizabeth McCafferty", "Certified Tutor", "Active", "10/20/2026", "", "", "", ""],
+    ["Elliot Kemp", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Eva Meneses Immerso", "Certified Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Faye Lewis", "Dual Role", "Active", "9/21/2026", "", "", "", ""],
+    ["Fedora Adjei", "Non-cert Tutor", "Terminated", "10/9/2026", "10/28/2026", "10/28/2026", "Voluntary", "Voluntary - other"],
+    ["Gabriel Vega", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Glenn Harris", "Certified Tutor", "Active", "9/24/2026", "", "", "", ""],
+    ["Harry Daguizan", "Certified Tutor", "Active", "10/19/2026", "", "", "", ""],
+    ["Hazel Escalon", "Non-cert Tutor", "Active", "10/7/2026", "", "", "", ""],
+    ["Heath Smith", "Non-cert Tutor", "Active", "10/12/2026", "", "", "", ""],
+    ["Isaiah Posey", "Non-cert Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["James DeJesus", "Non-cert Tutor", "Terminated", "9/1/2026", "11/3/2026", "11/14/2026", "Voluntary", "Voluntary - other"],
+    ["Jazmin Garcia", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Jeanne Burns", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Jennifer Delorenzo", "Certified Tutor", "Terminated", "9/22/2026", "10/28/2026", "10/28/2026", "Voluntary", "Voluntary - other"],
+    ["Jessica Crain", "Certified Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["Jessica Latanzio-Crespo", "Master Trainer", "Active", "6/16/2024", "", "", "", ""],
+    ["Jessica Miller", "Non-cert Sub Tutor", "Active", "9/18/2026", "", "", "", ""],
+    ["Jessica Pierresaint", "Non-cert Tutor", "Active", "9/8/2026", "", "", "", ""],
+    ["Jessica Renard", "Certified Tutor", "Active", "9/17/2026", "", "", "", ""],
+    ["Jessica Wakula", "Site Leader", "Active", "11/24/2026", "", "", "", ""],
+    ["Jessica West", "Certified Tutor", "Active", "9/24/2026", "", "", "", ""],
+    ["Jill Ilagan", "Site Leader", "Active", "10/8/2026", "", "", "", ""],
+    ["Jiwon Ban", "Non-cert Tutor", "Active", "9/30/2026", "", "", "", ""],
+    ["Juanita Brown-Lyons", "Non-cert Tutor", "Active", "9/14/2026", "", "", "", ""],
+    ["Justina Davis", "Non-cert Sub Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Karen Rockhill", "Site Leader", "Active", "10/9/2026", "", "", "", ""],
+    ["Katharine Samberg-Lawrence", "Dual Role", "Active", "9/8/2026", "", "", "", ""],
+    ["Katherine Romano", "Non-cert Sub Tutor", "Active", "11/30/2026", "", "", "", ""],
+    ["Katherine Wakefield", "Non-cert Tutor", "Active", "11/24/2026", "", "", "", ""],
+    ["Kathleen Federline", "Non-cert Tutor", "Active", "11/11/2026", "", "", "", ""],
+    ["Kathryn Hennigan", "Dual Role", "Active", "9/24/2026", "", "", "", ""],
+    ["Kathryn Ward", "Certified Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["Katie Rose Davis", "Non-cert Tutor", "Active", "8/31/2026", "", "", "", ""],
+    ["Katrina Valentine", "Non-cert Tutor", "Active", "10/8/2026", "", "", "", ""],
+    ["Kayonna Stone", "Site Leader", "Active", "10/19/2026", "", "", "", ""],
+    ["Keisha Lopez", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Kelly Reeves", "Dual Role", "Terminated", "9/18/2026", "10/2/2026", "10/15/2026", "Voluntary", "Voluntary - other"],
+    ["Kimberly White", "Non-cert Tutor", "Active", "10/1/2026", "", "", "", ""],
+    ["Kourtney Padilla", "Site Leader", "Terminated", "9/22/2026", "11/16/2026", "11/16/2026", "", ""],
+    ["Lakeeda Sessoms", "Site Leader", "Active", "9/8/2026", "", "", "", ""],
+    ["Laura Carbo", "Certified Tutor", "Active", "11/6/2026", "", "", "", ""],
+    ["Laura Devlin", "Non-cert Tutor", "Active", "11/12/2026", "", "", "", ""],
+    ["Laura Guzzo", "Certified Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Lauren Campbell", "Certified Tutor", "Active", "10/20/2026", "", "", "", ""],
+    ["Lauren Eckles", "Site Leader", "Active", "8/31/2026", "", "", "", ""],
+    ["Lauren Evernham", "Non-cert Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Lavern Maison", "Non-cert Tutor", "Active", "9/9/2026", "", "", "", ""],
+    ["Leila Einhorn", "Non-cert Tutor", "Active", "9/14/2026", "", "", "", ""],
+    ["Leyla Nasirova", "Certified Tutor", "Active", "11/12/2026", "", "", "", ""],
+    ["Lilia Quintero", "Non-cert Tutor", "Active", "9/18/2026", "", "", "", ""],
+    ["Lisa Fisher", "Certified Tutor", "Active", "10/8/2026", "", "", "", ""],
+    ["Lissel Vasilakis", "Certified Sub Tutor", "Active", "10/13/2026", "", "", "", ""],
+    ["Lori Briggs", "Certified Tutor", "Active", "11/10/2026", "", "", "", ""],
+    ["Louis Pirrello", "Non-cert Tutor", "Terminated", "10/22/2026", "11/14/2026", "11/14/2026", "", ""],
+    ["Maria Gutierrez", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Maria Orlina", "Certified Tutor", "Active", "10/13/2026", "", "", "", ""],
+    ["Marta Reyes", "Site Leader", "Active", "9/18/2026", "", "", "", ""],
+    ["Mary Elizabeth Pfund", "Non-cert Tutor", "Terminated", "9/1/2026", "10/1/2026", "10/1/2026", "", ""],
+    ["Matthew Burgo", "Non-cert Sub Tutor", "Terminated", "10/7/2026", "11/9/2026", "11/9/2026", "", ""],
+    ["Maya Lester", "Non-cert Tutor", "Active", "10/5/2026", "", "", "", ""],
+    ["Melissa Mazza", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Mercedez Williams", "Non-cert Tutor", "Active", "10/21/2026", "", "", "", ""],
+    ["Miranda Marshall", "Non-cert Tutor", "Active", "9/28/2026", "", "", "", ""],
+    ["Mollie Windas", "Certified Tutor", "Active", "11/10/2026", "", "", "", ""],
+    ["Morgan Burke", "Non-cert Sub Tutor", "Active", "10/20/2026", "", "", "", ""],
+    ["Muhammad Zia", "Non-cert Sub Tutor", "Active", "9/22/2026", "", "", "", ""],
+    ["Mushana Dunham", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Nakia Corpening", "Non-cert Tutor", "Active", "11/19/2026", "", "", "", ""],
+    ["Namita Sharma", "Non-cert Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["Nicholas Hoover", "Certified Tutor", "Active", "9/8/2026", "", "", "", ""],
+    ["Nicole Heckman", "Certified Tutor", "Active", "10/29/2026", "", "", "", ""],
+    ["Nicole Ovalle", "Non-cert Tutor", "Active", "10/19/2026", "", "", "", ""],
+    ["Nina Okere", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Nora Marlow", "Non-cert Tutor", "Active", "11/4/2026", "", "", "", ""],
+    ["Norelis Ramirez", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Orin Greene", "Non-cert Tutor", "Active", "11/6/2026", "", "", "", ""],
+    ["Rachael Lefkovic", "Non-cert Tutor", "Active", "9/9/2026", "", "", "", ""],
+    ["Ralph Celestin", "Non-cert Tutor", "Active", "10/29/2026", "", "", "", ""],
+    ["Rebeka Lange", "Non-cert Tutor", "Active", "10/28/2026", "", "", "", ""],
+    ["Rick Marino", "Certified Tutor", "Active", "10/7/2026", "", "", "", ""],
+    ["Roselyn Gohagan", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Ryan Pirog", "Non-cert Tutor", "Active", "9/10/2026", "", "", "", ""],
+    ["Samantha Harrison", "Site Coordinator", "Active", "9/18/2026", "", "", "", ""],
+    ["Sangeetha Maheshwari", "Non-cert Tutor", "Active", "10/13/2026", "", "", "", ""],
+    ["Shahzeeb Ahmad", "Certified Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Shanique Nembhard", "Site Leader", "Active", "9/18/2026", "", "", "", ""],
+    ["Sharmina Ellis", "Dual Role", "Active", "9/28/2026", "", "", "", ""],
+    ["Sharon Kessel", "Non-cert Tutor", "Active", "9/2/2026", "", "", "", ""],
+    ["Sheimaa Abada", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Shirley McDougald", "Non-cert Tutor", "Active", "9/21/2026", "", "", "", ""],
+    ["Sophia Petronglo", "Non-cert Tutor", "Active", "9/28/2026", "", "", "", ""],
+    ["Stacey Goddard", "Dual Role", "Active", "10/28/2026", "", "", "", ""],
+    ["Subul Sadiq", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Susan Sheerin", "Certified Sub Tutor", "Active", "9/9/2026", "", "", "", ""],
+    ["Tabitha Parris", "Dual Role", "Active", "10/20/2026", "", "", "", ""],
+    ["Tamia Williams", "Non-cert Tutor", "Active", "9/1/2026", "", "", "", ""],
+    ["Theresa Bahr", "Certified Tutor", "Active", "10/29/2026", "", "", "", ""],
+    ["Tohrn Taylor", "Non-cert Tutor", "Active", "10/14/2026", "", "", "", ""],
+    ["Tova Holloway", "Non-cert Tutor", "Terminated", "9/3/2026", "10/14/2026", "10/14/2026", "Voluntary", "Voluntary - other"],
+    ["Trimill King", "Non-cert Tutor", "Active", "10/5/2026", "", "", "", ""],
+    ["Vicki Toffler", "Certified Sub Tutor", "Active", "9/8/2026", "", "", "", ""],
+    ["Vincent Duong", "Dual Role", "Active", "9/22/2026", "", "", "", ""],
+    ["Whitney Davis", "Non-cert Sub Tutor", "Active", "9/10/2026", "", "", "", ""],
+    ["William Lane", "Certified Sub Tutor", "Active", "9/9/2026", "", "", "", ""],
+    ["Zahiya Bethea", "Non-cert Tutor", "Active", "9/11/2026", "", "", "", ""],
+  ];
+
   // ── Summer 2026 snapshot (fixed — the program has ended) ────────────────────
   // Source: Summer 2026 Staffing Tracker snapshot provided by HR (68 rows). The 29
   // Pre-apprentices are excluded per DOL scope, leaving 39 employees.
@@ -381,27 +528,56 @@
   // HR Employee Census view: the Master List's rows for the period's Academic Year,
   // hired on "Hire Date (ADP Census …)". Rows with no ADP hire date yet are returned
   // separately (pending) so the report can say exactly who isn't counted.
-  function normalizeCensusEmps(period) {
-    const arr = window.HR_EMPS || [];
-    const out = [], pending = [];
-    arr.forEach(e => {
-      const y = e && e._byYear && e._byYear[period.hrYear];
-      if (!y) return;
-      if (/pre-?apprentice|\bpace\b/i.test(y.r || e.r || '')) return;
-      const startDate = parseDate(y.adpHire);
-      if (!startDate) { pending.push(e.n); return; }
-      const termDate = parseDate(y.termDate) || parseDate(y.adpTerm);
-      out.push({
-        name:       e.n,
-        role:       y.r || e.r || '',
-        startDate,
-        termDate,
-        terminated: !!termDate || /^terminated$/i.test(y.s || ''),
-        resignType: (y.termType || y.termReason || '').toLowerCase(),
-        cycle:      (period.cycleKey || '').toLowerCase(),
-      });
+  const _INTERNAL_ROLE_RE = /master\s*(instructional\s*)?trainer/i;
+  const _PREAPP_RE        = /pre-?apprentice|\bpace\b/i;
+
+  // Live census is used only when the live Master List actually delivered this period's
+  // rows from the sheet itself (not the stale "Publish to web" copy).
+  // The "Publish to web" copy can lag the sheet, so it is trusted only when it holds at
+  // least as many of this year's people as the HR Dashboard Data snapshot below.
+  function liveCensusAvailable(period) {
+    const n = (window.HR_EMPS || []).filter(e => e && e._byYear && e._byYear[period.hrYear]).length;
+    if (!n) return false;
+    if (window._njtcHRSource === 'published' && period.hrYear === '2026-2027') {
+      const snapN = SY2627_CENSUS_SNAPSHOT.filter(r => !_INTERNAL_ROLE_RE.test(r[1] || '')).length;
+      return n >= snapN;
+    }
+    return true;
+  }
+
+  function censusRow(name, role, status, adpHire, termDateStr, adpTermStr, termType, termReason, cycleKey, out, pending) {
+    if (_PREAPP_RE.test(role || '') || _INTERNAL_ROLE_RE.test(role || '')) return;
+    const startDate = parseDate(adpHire);
+    if (!startDate) { pending.push(name); return; }
+    const termDate = parseDate(termDateStr) || parseDate(adpTermStr);
+    out.push({
+      name,
+      role:       role || '',
+      startDate,
+      termDate,
+      terminated: !!termDate || /^terminated$/i.test(status || ''),
+      resignType: (termType || termReason || '').toLowerCase(),
+      cycle:      (cycleKey || '').toLowerCase(),
     });
-    return { employees: out, pending: pending.sort() };
+  }
+
+  function normalizeCensusEmps(period) {
+    const out = [], pending = [];
+    if (liveCensusAvailable(period)) {
+      (window.HR_EMPS || []).forEach(e => {
+        const y = e && e._byYear && e._byYear[period.hrYear];
+        if (!y) return;
+        censusRow(e.n, y.r || e.r || '', y.s, y.adpHire, y.termDate, y.adpTerm,
+                  y.termType, y.termReason, period.cycleKey, out, pending);
+      });
+      return { employees: out, pending: pending.sort(), source: 'live' };
+    }
+    if (period.hrYear === '2026-2027') {
+      SY2627_CENSUS_SNAPSHOT.forEach(([n, r, st, hire, td, adpT, tt, tr]) =>
+        censusRow(n, r, st, hire, td, adpT, tt, tr, period.cycleKey, out, pending));
+      return { employees: out, pending: pending.sort(), source: 'snapshot' };
+    }
+    return { employees: out, pending: pending.sort(), source: 'none' };
   }
 
   function normalizeHREmps() {
@@ -990,6 +1166,8 @@
     let _hireSource = 'tracker';
     try { if (localStorage.getItem('njtc_dol_hire_source') === 'census') _hireSource = 'census'; } catch (e) {}
     let _censusPending = [];
+    let _censusSource  = 'live';  // 'live' | 'snapshot' | 'none' — where census rows came from
+    let _censusUntyped = [];      // separations with no Termination Type (not in Vol/Invol)
     let _undatedSeps   = [];   // Summer separations with no Termination Date (portal-only note)
     const today = new Date();
     for (const p of PERIODS) {
@@ -1017,6 +1195,7 @@
     function getEmployees(period) {
       if (period.source === 'hr_emps') return normalizeHREmps();
       _censusPending = [];
+      _censusUntyped = [];
       if (period.source === 'snapshot') {
         _undatedSeps = [];
         const nk = n => (n || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
@@ -1040,6 +1219,9 @@
       if (period.hrYear && _hireSource === 'census') {
         const c = normalizeCensusEmps(period);
         _censusPending = c.pending;
+        _censusSource  = c.source;
+        _censusUntyped = c.employees.filter(e => e.terminated && e.termDate && !e.resignType)
+          .map(e => e.name).sort();
         // Site for program completions comes from the Onsite Tracker (same names as Locations)
         const nkT = n => (n || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(t => t.length > 1).sort().join(' ');
         const siteBy = new Map(trackerRows().map(r => [nkT(r.fullName), r]));
@@ -1165,9 +1347,10 @@
             ${_hireSource === 'census'
               ? `${isAll ? `${hrPeriod.label}: ` : ''}Source: <strong>HR Master List (${hrPeriod.hrYear})</strong> · hire month = <strong>Hire Date (ADP Census)</strong> · separations = Termination Date (ADP Termination Date if blank).
                  ${!window._hrDataFetched ? '<br>⏳ Loading HR Master List…' : ''}
-                 ${window._hrDataFetched && !(window.HR_EMPS || []).some(e => e._byYear && e._byYear[hrPeriod.hrYear])
-                   ? `<br><span style="color:#b91c1c"><strong>No ${hrPeriod.hrYear} rows were received from the HR Master List</strong>${window._njtcHRSource === 'published' ? ' — the portal fell back to the sheet\'s “Publish to web” copy, which is out of date. Share the sheet as “Anyone with the link can view” or turn on “Automatically republish when changes are made”, then click ⟳ Sync Live in Talent Analytics.' : '.'}</span>`
+                 ${window._hrDataFetched && _censusSource === 'snapshot'
+                   ? `<br><span style="color:#b45309"><strong>Showing the HR Dashboard Data file (Master List, ${hrPeriod.hrYear}, ${SY2627_CENSUS_SNAPSHOT_DATE}).</strong> The live HR Master List did not deliver ${hrPeriod.hrYear} rows${window._njtcHRFetchNote ? ` (${String(window._njtcHRFetchNote).replace(/</g,'&lt;')})` : ''}. Live rows replace this file automatically once the sheet loads.</span>`
                    : ''}
+                 ${_censusUntyped.length ? `<br><span style="color:#b45309"><strong>${_censusUntyped.length}</strong> separation${_censusUntyped.length === 1 ? '' : 's'} with no Termination Type — counted in separations, but not as Voluntary or Involuntary until HR fills it in: ${_censusUntyped.map(n => n.replace(/</g,'&lt;')).join(', ')}</span>` : ''}
                  ${_censusPending.length ? `<br><span style="color:#b45309"><strong>${_censusPending.length}</strong> on the Master List with no ADP hire date yet — not counted: ${_censusPending.map(n => n.replace(/</g,'&lt;')).join(', ')}</span>` : ''}`
               : `${isAll ? `${hrPeriod.label}: ` : ''}Source: <strong>Onsite Tracker</strong> · hire month = <strong>Offer Accepted (DATE)</strong> · separations = Terminations tab.`}
           </div>` : ''}
