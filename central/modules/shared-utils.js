@@ -5650,6 +5650,7 @@
       const cOther = (cols[14]||'').trim();
       fresh.push({
         ts:           tsRaw,
+        row:          i + 1,   // row number on the "Performance Concern Form" tab (CSV line i = sheet row i+1)
         month:        dt.toLocaleString('en-US',{month:'short',year:'numeric'}),
         yr:           dt.getFullYear(),
         mo:           dt.getMonth()+1,
@@ -6215,6 +6216,7 @@
     const empName     = concern.emp || '—';
     const concernLabel = (concern.concern_label || concern.concern_type || '—').slice(0, 300);
     const hrAction    = concern.hr_action || '—';
+    const sheetRow    = concern.row ? String(concern.row) : '';
 
     const esc = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const overlay = document.createElement('div');
@@ -6226,7 +6228,8 @@
         <div class="sl-modal-meta">
           <strong>Employee:</strong> ${esc(empName)}<br>
           <strong>Concern:</strong> ${esc(concernLabel)}<br>
-          <strong>HR Action:</strong> ${esc(hrAction)}
+          <strong>HR Action:</strong> ${esc(hrAction)}${sheetRow ? `<br>
+          <strong>Concern Row #:</strong> ${esc(sheetRow)}` : ''}
         </div>
         <label style="font-size:.8125rem;font-weight:600;color:#1e3a5f;display:block;margin-bottom:.4rem">Resolution Reason <span style="color:#dc2626">*</span></label>
         <div class="sl-modal">
@@ -6251,6 +6254,17 @@
     const resolvedBy = session.name || session.displayName || 'HR';
     const resolvedByEmail = session.email || '';
 
+    // Which concern this resolves — written next to the resolution on the
+    // "Concern Resolutions" tab so HR can match it to the original concern.
+    // (The Apps Script looks these up itself; these are its fallback.)
+    const concern = (window.CONCERNS || CONCERNS || []).find(x => x.ts === ts) || {};
+    const concernInfo = {
+      concern_row:  concern.row ? String(concern.row) : '',
+      employee:     concern.emp || '',
+      concern:      concern.concern_label || concern.concern_type || '',
+      submitted_by: concern.submitter || '',
+    };
+
     // Optimistic local store so the UI updates immediately
     try {
       const local = JSON.parse(localStorage.getItem(_SL_LOCAL_KEY) || '{}');
@@ -6266,8 +6280,8 @@
     try {
       fetch(TALENT_CSV_URL, {
         method: 'POST', mode: 'no-cors',
-        body: JSON.stringify({ concern_ts: ts, resolved_by: resolvedBy,
-          resolved_by_email: resolvedByEmail, reason, resolved_at: new Date().toISOString() })
+        body: JSON.stringify(Object.assign({ concern_ts: ts, resolved_by: resolvedBy,
+          resolved_by_email: resolvedByEmail, reason, resolved_at: new Date().toISOString() }, concernInfo))
       });
     } catch(e) {}
 

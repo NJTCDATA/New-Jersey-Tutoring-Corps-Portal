@@ -1,5 +1,25 @@
 /**
- * NJTC HR Email Notification Script — v6
+ * NJTC HR Email Notification Script — v7
+ * CHANGES FROM v6:
+ *   "Concern Resolutions" tab now says which concern each resolution belongs to.
+ *   Four columns are added after the existing five (nothing existing moves):
+ *     Concern Row #  — the concern's row number on the "Performance Concern Form" tab
+ *     Employee       — employee named in the concern
+ *     Concern        — concern type, exactly as the portal's Support Log shows it
+ *     Submitted By   — who submitted the concern
+ *   doPost() fills them on every new Resolve (looked up from the concern tab by
+ *   the concern's timestamp — the same key the portal uses).
+ *   backfillResolutionDetails() — run ONCE from the editor to fill them in on
+ *   the resolutions already saved. Safe to run again; it only fills blanks and
+ *   never changes columns A–E.
+ *
+ * DEPLOYING v7 (keeps the portal's existing web-app URL):
+ *   1. Paste this file over the old code and Save.
+ *   2. Deploy → Manage deployments → ✏️ Edit the EXISTING deployment →
+ *      Version: "New version" → Deploy.  (Do NOT use "New deployment".)
+ *   3. Select backfillResolutionDetails in the function menu → Run.
+ *      Check View → Logs (Execution log) for the summary.
+ *
  * CHANGES FROM v5:
  *   Concern attachments (screenshots / photos / PDFs).
  *   doPost() with { action: 'attach' } saves an uploaded file to the HR-only
@@ -64,35 +84,84 @@ const ATTACH_VIEWERS       = [HR_EMAIL].concat(MANAGEMENT_EMAILS, REGIONS.NE, RE
 const FORM_UPLOAD_QUESTION = 'Supporting Documentation (Screenshots/Photos)';
 
 // ── Site → Region Mapping ─────────────────────────────────────────────────────
+// Used to route a concern email to the right Regional Program Manager pair when
+// the submitter is not one of them. Matched against the form's
+// "Employee Site/Location" answer (lower-cased, "contains"). The FIRST match wins,
+// so specific names come before short or generic ones. A site that matches
+// nothing still reaches HR, and the email goes to all four Regional PMs.
+//
+// Matches the portal's SY 26-27 school list (33 schools in 13 districts, plus
+// Asbury Park) and its regions: South-West = Andrea's districts, North-East =
+// Taneisha's. Older sites from past years are kept at the end of each region.
 const SITE_REGION_MAP = [
-  { match: 'ilearn',         region: 'NE' },
-  { match: 'paterson',       region: 'NE' },
-  { match: 'pcsst',          region: 'NE' },
-  { match: 'hoboken',        region: 'NE' },
-  { match: 'hola',           region: 'NE' },
-  { match: 'middlesex',      region: 'NE' },
-  { match: 'stem',           region: 'NE' },
-  { match: 'central jersey', region: 'NE' },
-  { match: 'penns grove',        region: 'SW' },
-  { match: 'p.w. carleton',      region: 'SW' },
-  { match: 'field street',       region: 'SW' },
-  { match: 'carleton',           region: 'SW' },
-  { match: 'gloucester',         region: 'SW' },
-  { match: 'global leadership',  region: 'SW' },
-  { match: 'glaw',               region: 'SW' },
-  { match: 'string theory',      region: 'SW' },
-  { match: 'american paradigm',  region: 'SW' },
-  { match: 'first philadelphia', region: 'SW' },
-  { match: 'hamilton',           region: 'SW' },
-  { match: 'haddon',             region: 'SW' },
-  { match: 'waterford',          region: 'SW' },
-  { match: 'atco',               region: 'SW' },
-  { match: 'monmouth',           region: 'SW' },
-  { match: 'pemberton',          region: 'SW' },
-  { match: 'riverton',           region: 'SW' },
-  { match: 'lawrence',           region: 'SW' },
-  { match: 'salem',              region: 'SW' },
-  { match: 'clinton',            region: 'SW' },
+  // ── South-West · SY 26-27 ──
+  { match: 'berlin',                  region: 'SW' },  // Berlin Borough — Berlin Community School
+  { match: 'global leadership',       region: 'SW' },  // Global Leadership Academy Charter Schools
+  { match: 'glaw',                    region: 'SW' },
+  { match: 'gla-',                    region: 'SW' },  // "GLA- West"
+  { match: 'gla -',                   region: 'SW' },
+  { match: 'gloucester',              region: 'SW' },  // Gloucester Township School District
+  { match: 'blackwood',               region: 'SW' },  //   Blackwood ES
+  { match: 'erial elementary',        region: 'SW' },  //   Erial ES
+  { match: 'erial es',                region: 'SW' },
+  { match: 'lilley',                  region: 'SW' },  //   JW Lilley ES
+  { match: 'loring flemming',         region: 'SW' },  //   Loring Flemming ES
+  { match: 'haddon',                  region: 'SW' },  // Haddon Township
+  { match: 'clyde s jennings',        region: 'SW' },  //   Clyde S Jennings ES
+  { match: 'clyde s. jennings',       region: 'SW' },
+  { match: 'jennings elementary',     region: 'SW' },
+  { match: 'stoy elementary',         region: 'SW' },  //   Stoy ES
+  { match: 'stoy es',                 region: 'SW' },
+  { match: 'strawbridge',             region: 'SW' },  //   Strawbridge ES
+  { match: 'thomas edison',           region: 'SW' },  //   Thomas Edison ES
+  { match: 'van sciver',              region: 'SW' },  //   Van Sciver ES
+  { match: 'hamilton',                region: 'SW' },  // Hamilton Township
+  { match: 'greenwood',               region: 'SW' },  //   Greenwood ES
+  { match: 'leap academy',            region: 'SW' },  // LEAP Academy University Charter School-Camden
+  { match: 'lawrence',                region: 'SW' },  // Lawrence Township — Lawrence Intermediate
+  { match: 'pemberton',               region: 'SW' },  // Pemberton Township
+  { match: 'denbo',                   region: 'SW' },  //   Denbo-Crichton School
+  { match: 'crichton',                region: 'SW' },
+  { match: 'penns grove',             region: 'SW' },  // Penns Grove - Carneys Point
+  { match: 'carneys point',           region: 'SW' },
+  { match: 'field street',            region: 'SW' },  //   Field Street ES
+  { match: 'string theory',           region: 'SW' },  // String Theory Schools
+  { match: 'philadelphia charter',    region: 'SW' },  //   The Philadelphia Charter School for Arts & Sciences
+  // ── South-West · earlier years ──
+  { match: 'p.w. carleton',           region: 'SW' },
+  { match: 'carleton',                region: 'SW' },
+  { match: 'american paradigm',       region: 'SW' },
+  { match: 'first philadelphia',      region: 'SW' },
+  { match: 'first philly',            region: 'SW' },
+  { match: 'waterford',               region: 'SW' },
+  { match: 'atco',                    region: 'SW' },
+  { match: 'monmouth',                region: 'SW' },
+  { match: 'riverton',                region: 'SW' },
+  { match: 'salem',                   region: 'SW' },
+  { match: 'clinton township',        region: 'SW' },
+
+  // ── North-East · SY 26-27 ──
+  { match: 'ilearn',                  region: 'NE' },  // iLearn CMO — Bergen ES/MS, Clifton ES/MS/HS,
+  { match: 'i-learn',                 region: 'NE' },  //   Hudson ES/MS, Passaic ES/MS, Paterson ES/MS,
+  { match: 'silk city',               region: 'NE' },  //   Paterson Silk City
+  { match: 'lyndhurst',               region: 'NE' },  // Lyndhurst — Lyndhurst Middle School
+  { match: 'vernon',                  region: 'NE' },  // Vernon Township
+  { match: 'glen meadow',             region: 'NE' },  //   Glen Meadow
+  { match: 'lounsberry',              region: 'NE' },  //   Lounsberry Hollow
+  { match: 'asbury park',             region: 'NE' },  // Asbury Park
+  // ── North-East · earlier years ──
+  { match: 'paterson',                region: 'NE' },
+  { match: 'pcsst',                   region: 'NE' },
+  { match: 'hoboken',                 region: 'NE' },
+  { match: 'middlesex',               region: 'NE' },
+  { match: 'central jersey',          region: 'NE' },
+  // Short names last, so they never win over a longer match above.
+  { match: 'hudson',                  region: 'NE' },  // iLearn campus written without "iLearn"
+  { match: 'bergen',                  region: 'NE' },
+  { match: 'passaic',                 region: 'NE' },
+  { match: 'clifton',                 region: 'NE' },
+  { match: 'hola',                    region: 'NE' },
+  { match: 'clinton',                 region: 'SW' },
 ];
 
 // ── Web App: CSV endpoint ─────────────────────────────────────────────────────
@@ -174,21 +243,45 @@ function doPost(e) {
     }
 
     var ss      = SpreadsheetApp.openById(SPREADSHEET_ID);
-    var sheet   = ss.getSheetByName('Concern Resolutions');
+    var sheet   = ss.getSheetByName(RES_SHEET_NAME);
 
     if (!sheet) {
-      sheet = ss.insertSheet('Concern Resolutions');
-      sheet.appendRow(['concern_ts', 'resolved_by', 'resolved_by_email', 'reason', 'resolved_at']);
+      sheet = ss.insertSheet(RES_SHEET_NAME);
+      sheet.appendRow(RES_BASE_HEADERS);
       sheet.setFrozenRows(1);
     }
 
-    sheet.appendRow([
-      payload.concern_ts        || '',
-      payload.resolved_by       || '',
-      payload.resolved_by_email || '',
-      payload.reason            || '',
-      payload.resolved_at       || new Date().toISOString()
-    ]);
+    // Which concern is this? Looked up on the concern tab by its timestamp.
+    // If the lookup fails for any reason, the details the portal sent are used,
+    // and the resolution itself is still saved exactly as before.
+    var cols = ensureResolutionColumns_(sheet);
+    var info = null;
+    try { info = buildConcernIndex_(ss)[String(payload.concern_ts || '').trim()] || null; }
+    catch (lookupErr) { Logger.log('Concern lookup failed: ' + lookupErr); }
+    if (!info) {
+      info = {
+        row:          String(payload.concern_row  || ''),
+        employee:     String(payload.employee     || ''),
+        concern:      String(payload.concern      || ''),
+        submitted_by: String(payload.submitted_by || '')
+      };
+    }
+
+    var record = {};
+    record['concern_ts']        = payload.concern_ts        || '';
+    record['resolved_by']       = payload.resolved_by       || '';
+    record['resolved_by_email'] = payload.resolved_by_email || '';
+    record['reason']            = payload.reason            || '';
+    record['resolved_at']       = payload.resolved_at       || new Date().toISOString();
+    record[RES_COL_ROW]       = rowNumber_(info.row);
+    record[RES_COL_EMPLOYEE]  = asText_(info.employee);
+    record[RES_COL_CONCERN]   = asText_(info.concern);
+    record[RES_COL_SUBMITTER] = asText_(info.submitted_by);
+
+    var rowOut = [];
+    for (var c = 0; c < cols.width; c++) rowOut.push('');
+    Object.keys(record).forEach(function(k) { rowOut[cols.pos[k]] = record[k]; });
+    sheet.appendRow(rowOut);
 
     return ContentService.createTextOutput(JSON.stringify({ ok: true }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -198,6 +291,142 @@ function doPost(e) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+// ── Concern Resolutions: which concern each row belongs to ───────────────────
+var RES_SHEET_NAME    = 'Concern Resolutions';
+var RES_BASE_HEADERS  = ['concern_ts', 'resolved_by', 'resolved_by_email', 'reason', 'resolved_at'];
+var RES_COL_ROW       = 'Concern Row #';
+var RES_COL_EMPLOYEE  = 'Employee';
+var RES_COL_CONCERN   = 'Concern';
+var RES_COL_SUBMITTER = 'Submitted By';
+var RES_INFO_HEADERS  = [RES_COL_ROW, RES_COL_EMPLOYEE, RES_COL_CONCERN, RES_COL_SUBMITTER];
+
+// Finds every column by its header in row 1. Any of the four new headers that
+// is missing is added after the last used column, so nothing existing moves.
+// Returns { pos: { header: 0-based column }, width: number of columns }.
+function ensureResolutionColumns_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var hdr = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    .map(function(h) { return String(h == null ? '' : h).trim(); });
+  var pos = {};
+  hdr.forEach(function(h, i) { if (h && !(h in pos)) pos[h] = i; });
+
+  // The original five columns (A–E). If a header was ever renamed, keep the
+  // position the script has always written it to.
+  RES_BASE_HEADERS.forEach(function(h, i) { if (!(h in pos)) pos[h] = i; });
+
+  var width = hdr.length;
+  RES_INFO_HEADERS.forEach(function(h) {
+    if (!(h in pos)) {
+      pos[h] = width;
+      sheet.getRange(1, width + 1).setValue(h).setFontWeight('bold');
+      width++;
+    }
+  });
+  return { pos: pos, width: Math.max(width, RES_BASE_HEADERS.length) };
+}
+
+// A leading apostrophe makes Sheets store the value as plain text exactly as
+// given (the apostrophe itself is not stored), so a name or concern is never
+// turned into a date, number or formula.
+function asText_(v) {
+  var s = String(v == null ? '' : v).trim();
+  return s ? "'" + s : '';
+}
+
+function rowNumber_(v) {
+  var n = parseInt(String(v == null ? '' : v), 10);
+  return n > 0 ? n : '';
+}
+
+// Same text the web app serves for a cell (see doGet), so timestamps compare
+// exactly as the portal sees them.
+function cellText_(cell, tz) {
+  return cell instanceof Date ? Utilities.formatDate(cell, tz, 'M/d/yyyy HH:mm:ss') : String(cell == null ? '' : cell);
+}
+
+// timestamp → { row, employee, concern, submitted_by } for every concern on the
+// "Performance Concern Form" tab. Columns and rules match the portal's
+// Support Log exactly (Timestamp = A, Submitted By = C, Employee = F,
+// Concern type = N, "Other" explanation = O). If two rows ever share a
+// timestamp, the first one wins — as in the portal.
+function buildConcernIndex_(ss) {
+  var sheet = ss.getSheets().filter(function(s) { return s.getSheetId() === CONCERN_SHEET_GID; })[0];
+  if (!sheet) throw new Error('Performance Concern Form tab not found (gid ' + CONCERN_SHEET_GID + ').');
+  var tz   = Session.getScriptTimeZone();
+  var data = sheet.getDataRange().getValues();
+  var TS_RE = /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
+  var index = {};
+  for (var i = 0; i < data.length; i++) {
+    var r  = data[i];
+    var ts = cellText_(r[0], tz).trim().replace(/"/g, '');
+    if (!TS_RE.test(ts)) continue;
+    var emp = cellText_(r[5], tz).trim();
+    if (!emp || index[ts]) continue;
+    var cType  = cellText_(r[13], tz).trim();
+    var cOther = cellText_(r[14], tz).trim();
+    index[ts] = {
+      row:          String(i + 1),
+      employee:     emp,
+      concern:      (cType === 'Other (please explain below)' && cOther) ? cOther : cType,
+      submitted_by: cellText_(r[2], tz).trim()
+    };
+  }
+  return index;
+}
+
+// Run ONCE from the Apps Script editor after deploying v7. Fills the four new
+// columns on resolutions saved before v7. Only blank cells (or a row marked
+// "Not found") are filled; columns A–E are never changed. Safe to run again.
+function backfillResolutionDetails() {
+  var ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(RES_SHEET_NAME);
+  if (!sheet) { Logger.log('No "' + RES_SHEET_NAME + '" tab yet — nothing to fill.'); return; }
+
+  var cols  = ensureResolutionColumns_(sheet);
+  var last  = sheet.getLastRow();
+  if (last < 2) { Logger.log('No resolutions yet — nothing to fill.'); return; }
+
+  var tz    = Session.getScriptTimeZone();
+  var index = buildConcernIndex_(ss);
+  var data  = sheet.getRange(2, 1, last - 1, cols.width).getValues();
+  var tsCol = cols.pos['concern_ts'];
+
+  var filled = 0, already = 0, notFound = [];
+  // Writes one cell of the new columns (sheet row r, header h). Only cells
+  // that are being filled are touched; everything else is left as it is.
+  function put(r, h, v) { sheet.getRange(r, cols.pos[h] + 1).setValue(v); }
+
+  for (var i = 0; i < data.length; i++) {
+    var sheetRow = i + 2;
+    var current = {};
+    RES_INFO_HEADERS.forEach(function(h) {
+      var v = data[i][cols.pos[h]];
+      current[h] = String(v == null ? '' : v).trim();
+    });
+    var ts = cellText_(data[i][tsCol], tz).trim();
+    if (!ts) continue;                                   // blank line in the tab
+    if (current[RES_COL_ROW] && current[RES_COL_ROW] !== 'Not found') { already++; continue; }
+
+    var info = index[ts];
+    if (!info) {
+      notFound.push('row ' + sheetRow + ' (' + ts + ')');
+      if (current[RES_COL_ROW] !== 'Not found') put(sheetRow, RES_COL_ROW, 'Not found');
+      continue;
+    }
+    filled++;
+    put(sheetRow, RES_COL_ROW, rowNumber_(info.row));
+    if (!current[RES_COL_EMPLOYEE])  put(sheetRow, RES_COL_EMPLOYEE,  asText_(info.employee));
+    if (!current[RES_COL_CONCERN])   put(sheetRow, RES_COL_CONCERN,   asText_(info.concern));
+    if (!current[RES_COL_SUBMITTER]) put(sheetRow, RES_COL_SUBMITTER, asText_(info.submitted_by));
+  }
+  SpreadsheetApp.flush();
+
+  Logger.log('Resolutions checked: ' + data.length);
+  Logger.log('Filled in now:       ' + filled);
+  Logger.log('Already filled:      ' + already);
+  Logger.log('Concern not found:   ' + notFound.length + (notFound.length ? ' → ' + notFound.join('; ') : ''));
 }
 
 // ── Concern Attachments ───────────────────────────────────────────────────────
