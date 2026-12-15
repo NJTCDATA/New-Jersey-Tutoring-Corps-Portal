@@ -1,5 +1,58 @@
 /**
- * NJTC HR Email Notification Script — v7
+ * NJTC HR Email Notification Script — v8
+ * CHANGES FROM v7:
+ *   Second concern form — "NJTC Employee Performance Concern Form" (the copy
+ *   with the image-upload question), which saves to the "Portal Performance
+ *   Concern" tab. Nothing about the original form, its tab or the portal's
+ *   built-in form changes.
+ *
+ *   When the NEW form is submitted:
+ *     • The response is copied into the "Performance Concern Form" tab — the tab
+ *       the portal reads — with every answer in the same column the original
+ *       form uses. Uploaded images are NOT written into that tab.
+ *     • Each uploaded file is moved into the HR-only attachments folder (the
+ *       same folder portal "📎 Attach" uploads use), made private to that
+ *       folder's viewers, and listed on the "Concern Attachments" tab — so it
+ *       shows under 📎 in the portal exactly like an HR upload.
+ *     • HR / Regional PM emails and the submitter receipt go out as before,
+ *       with the uploaded files listed.
+ *     • If the submitter later edits the response, the copied row is updated in
+ *       place (its timestamp is kept so resolutions and attachments stay linked)
+ *       — never copied twice.
+ *   The original tab gets one new column at the far right, "Submitted Via":
+ *       Central portal · New form · Google Form (old) · ⚠ Old Google Form
+ *   Portal submissions are recognised by the "[email]" the portal adds to the
+ *   submitter's name (and the blank email column). This was checked against all
+ *   160 existing concerns.
+ *   Old-form alerts: once launchNewForm() has been run, any submission made
+ *   directly on the OLD Google Form (not through the portal) is marked
+ *   "⚠ Old Google Form" and OLD_FORM_ALERT_EMAILS are emailed. Nothing is
+ *   flagged or emailed before launchNewForm() is run.
+ *   Fixes:
+ *     • "Historical Details" in the emails now reads the historical-details
+ *       question (column P). v7 read column Q, an older question that is blank
+ *       on every concern since early 2025, so the emails showed "N/A".
+ *     • Portal submissions: the submitter's email is now read from the
+ *       "[email]" in their name, so they get a receipt and their Regional PM
+ *       partner is copied (as the portal intended); the "[email]" is no longer
+ *       shown in the emails' "Submitted By".
+ *   Mysti and Scott added to ATTACH_VIEWERS (run setupAttachments() once).
+ *   New editor functions: selfCheckV8() (read-only check), launchNewForm(),
+ *   undoLaunchNewForm().
+ *   Questions are matched to sheet columns by title, with the column position
+ *   as the fallback — so a question can be renamed on either form safely.
+ *
+ * DEPLOYING v8 (keeps the portal's existing web-app URL):
+ *   1. Paste this file over the old code and Save.
+ *   2. Run selfCheckV8 → View → Execution log. It changes nothing; it shows
+ *      how each question was matched and how recent concerns are classified.
+ *   3. Run setupAttachments once (shares the folder with Mysti and Scott).
+ *   4. Deploy → Manage deployments → ✏️ Edit the EXISTING deployment →
+ *      Version: "New version" → Deploy.  (Do NOT use "New deployment".)
+ *   5. When the new form is shared with staff, run launchNewForm once.
+ *   The form-submit trigger already covers both forms (it is set on the
+ *   spreadsheet) — do NOT run installTrigger again.
+ *
  * CHANGES FROM v6:
  *   "Concern Resolutions" tab now says which concern each resolution belongs to.
  *   Four columns are added after the existing five (nothing existing moves):
@@ -79,9 +132,31 @@ const ATTACH_FOLDER_PROP   = 'ATTACH_FOLDER_ID';
 const ATTACH_MAX_BYTES     = 10 * 1024 * 1024;   // 10 MB per file
 const ATTACH_ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp',
                               'image/heic', 'image/heif', 'application/pdf'];
-const ATTACH_VIEWERS       = [HR_EMAIL].concat(MANAGEMENT_EMAILS, REGIONS.NE, REGIONS.SW);
+const ATTACH_VIEWERS       = [HR_EMAIL].concat(MANAGEMENT_EMAILS, REGIONS.NE, REGIONS.SW,
+                              ['mysti@njtutoringcorps.org', 'scott@njtutoringcorps.org']);
 // Title of the optional file-upload question on the Google Form (matched loosely).
 const FORM_UPLOAD_QUESTION = 'Supporting Documentation (Screenshots/Photos)';
+
+// ── New concern form (v8) ─────────────────────────────────────────────────────
+// The copy of the form with the image-upload question saves to this tab.
+const NEW_CONCERN_SHEET_GID  = 2050401207;                  // "Portal Performance Concern" tab
+const NEW_CONCERN_SHEET_NAME = 'Portal Performance Concern';
+// Link to the NEW form (the "Send" → link). Shown in old-form alerts and in the
+// receipt of anyone who used the old form after launch. Leave '' to leave it out.
+const NEW_FORM_URL = '';
+// Column added at the far right of the original tab.
+const VIA_HEADER        = 'Submitted Via';
+const VIA_PORTAL        = 'Central portal';
+const VIA_NEW_FORM      = 'New form';
+const VIA_OLD_FORM      = 'Google Form (old)';     // before launchNewForm()
+const VIA_OLD_FORM_FLAG = '⚠ Old Google Form';     // after launchNewForm()
+const LAUNCH_PROP       = 'NEW_FORM_LAUNCHED_AT';
+// Who is emailed when the old form is used after launch.
+const OLD_FORM_ALERT_EMAILS = ['amir@njtutoringcorps.org', HR_EMAIL,
+                               'mysti@njtutoringcorps.org', 'scott@njtutoringcorps.org']
+                              .concat(REGIONS.NE, REGIONS.SW);
+// Who is emailed if a new-form response could not be copied automatically.
+const ADMIN_EMAILS = ['amir@njtutoringcorps.org', HR_EMAIL];
 
 // ── Site → Region Mapping ─────────────────────────────────────────────────────
 // Used to route a concern email to the right Regional Program Manager pair when
@@ -651,8 +726,11 @@ function installTrigger() {
   Logger.log('Trigger installed successfully.');
 }
 
-// ── Main Form Submit Handler ──────────────────────────────────────────────────
-function onFormSubmit(e) {
+// ── v7 Form Submit Handler (unchanged) ────────────────────────────────────────
+// v8's onFormSubmit (below) handles the original concern form and the new form.
+// This exact v7 handler is still used for a submission from any OTHER form
+// linked to this spreadsheet, so nothing changes for those.
+function legacyOnFormSubmitV7_(e) {
   try {
     var nv   = e.namedValues;
     var vals = e.values;   // positional fallback — same order as sheet columns
@@ -806,4 +884,711 @@ function onFormSubmit(e) {
       '\n\nPlease check the Google Sheet directly.'
     );
   }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  v8 — two concern forms
+// ══════════════════════════════════════════════════════════════════════════════
+// The form-submit trigger fires for every form linked to this spreadsheet. The
+// tab a response landed on says which form it came from.
+function onFormSubmit(e) {
+  var sheet = null;
+  try { sheet = e && e.range ? e.range.getSheet() : null; } catch (err) { sheet = null; }
+  var kind = cfSheetKind_(sheet);
+  if (kind === 'new') return cfHandleNewForm_(e, sheet);
+  if (kind === 'old') return cfHandleOldForm_(e, sheet);
+  return legacyOnFormSubmitV7_(e);
+}
+
+// Usual column of each question (0-based: A = 0). Used only when a question's
+// title is not found in the tab's header row — e.g. after it was renamed.
+var CF_OLD_POS = { ts: 0, submitter: 2, onBehalf: 3, onBehalfOf: 4, emp: 5, role: 6, today: 7,
+  conv: 8, support: 9, supportOther: 10, delivery: 11, site: 12, concern: 13, concernOther: 14,
+  history: 15, legacyDetails: 16, hrNext: 17, nextDesc: 18, firstTime: 19, email: 20 };
+var CF_NEW_POS = { ts: 0, email: 1, submitter: 2, onBehalf: 3, onBehalfOf: 4, emp: 5, role: 6,
+  today: 7, conv: 8, firstTime: 9, support: 10, supportOther: 11, delivery: 12, site: 13,
+  concern: 14, concernOther: 15, history: 16, upload: 17, hrNext: 18, nextDesc: 19 };
+
+// How each question's title starts (compared lower-case, spaces collapsed,
+// curly quotes straightened).
+var CF_TITLES = {
+  ts:            ['timestamp'],
+  email:         ['please provide your email address'],
+  submitter:     ['njtc employee completing form'],
+  onBehalf:      ['are you completing this form on behalf'],
+  onBehalfOf:    ['please provide the name (and role)'],
+  emp:           ['employee name'],
+  role:          ['employee role'],
+  today:         ["today's date"],
+  conv:          ['date conversation occurred'],
+  firstTime:     ['is this the first time'],
+  support:       ['what type of support'],
+  supportOther:  ['if you chose "other"'],
+  delivery:      ['how was this conversation delivered'],
+  site:          ['employee site/location'],
+  concern:       ['please indicate the type of concern'],
+  concernOther:  ['explain context of concern'],
+  history:       ['please provide any relevant historical details'],
+  legacyDetails: ['please add important details'],
+  upload:        ['please upload any applicable images'],
+  hrNext:        ['next steps requested from hr'],
+  nextDesc:      ['please describe any relevant next steps']
+};
+
+// Answers copied from the new form into the original tab (all but the upload).
+var CF_COPY_FIELDS = ['ts', 'email', 'submitter', 'onBehalf', 'onBehalfOf', 'emp', 'role', 'today',
+  'conv', 'firstTime', 'support', 'supportOther', 'delivery', 'site', 'concern', 'concernOther',
+  'history', 'hrNext', 'nextDesc'];
+
+// The portal's built-in form adds the submitter's email to their name:
+// "Jane Smith, PM [jane@njtutoringcorps.org]".
+var CF_PORTAL_RE = /\s*\[([^\]\s]+@[^\]\s]+)\]\s*$/;
+
+function cfNorm_(h) {
+  return String(h == null ? '' : h)
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function cfColLetter_(i) {
+  var s = '', n = i + 1;
+  while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+function cfSheetByGid_(ss, gid) {
+  return ss.getSheets().filter(function(s) { return s.getSheetId() === gid; })[0] || null;
+}
+
+function cfNewSheet_(ss) {
+  return cfSheetByGid_(ss, NEW_CONCERN_SHEET_GID) || ss.getSheetByName(NEW_CONCERN_SHEET_NAME);
+}
+
+function cfSheetKind_(sheet) {
+  if (!sheet) return 'other';
+  var gid = sheet.getSheetId();
+  if (gid === CONCERN_SHEET_GID) return 'old';
+  if (gid === NEW_CONCERN_SHEET_GID || sheet.getName() === NEW_CONCERN_SHEET_NAME) return 'new';
+  return 'other';
+}
+
+// Row number (1-based) of the header row: the first of the top 5 rows whose
+// column A reads "Timestamp". 0 if there is none.
+function cfHeaderRow_(sheet) {
+  var n = Math.min(5, sheet.getLastRow());
+  if (n < 1) return 0;
+  var a = sheet.getRange(1, 1, n, 1).getValues();
+  for (var i = 0; i < n; i++) if (cfNorm_(a[i][0]) === 'timestamp') return i + 1;
+  return 0;
+}
+
+function cfHeader_(sheet, hRow) {
+  var w = Math.max(sheet.getLastColumn(), 1);
+  return sheet.getRange(hRow, 1, 1, w).getValues()[0].map(function(h) { return String(h == null ? '' : h); });
+}
+
+// Finds each question's column. By title first; if the title is not there (it
+// was renamed), by its usual column — unless that column now holds a different
+// question. Anything that cannot be placed with certainty is a "problem", and
+// nothing is written while there is one.
+function cfResolveColumns_(hdr, posMap) {
+  var norm = hdr.map(cfNorm_);
+  var out = { cols: {}, renamed: [], problems: [] };
+  function titled(i, key) {
+    return !!norm[i] && CF_TITLES[key].some(function(p) { return norm[i].indexOf(p) === 0; });
+  }
+  function ownerOf(i) {
+    var keys = Object.keys(CF_TITLES);
+    for (var k = 0; k < keys.length; k++) if (titled(i, keys[k])) return keys[k];
+    return null;
+  }
+  Object.keys(posMap).forEach(function(key) {
+    var pos = posMap[key], hits = [];
+    for (var i = 0; i < norm.length; i++) if (titled(i, key)) hits.push(i);
+    if (hits.length === 1) { out.cols[key] = hits[0]; return; }
+    if (hits.length > 1) {
+      if (hits.indexOf(pos) !== -1) { out.cols[key] = pos; return; }
+      out.problems.push('"' + CF_TITLES[key][0] + '…" is the title of more than one column ('
+        + hits.map(cfColLetter_).join(', ') + ').');
+      return;
+    }
+    if (key === 'legacyDetails') return;   // retired question — optional
+    if (pos >= norm.length || !norm[pos]) {
+      out.problems.push('No column is titled "' + CF_TITLES[key][0] + '…", and column '
+        + cfColLetter_(pos) + ' (where it usually is) has no title.');
+      return;
+    }
+    var other = ownerOf(pos);
+    if (other && other !== key) {
+      out.problems.push('No column is titled "' + CF_TITLES[key][0] + '…", and column '
+        + cfColLetter_(pos) + ' (where it usually is) now holds "' + hdr[pos] + '".');
+      return;
+    }
+    out.cols[key] = pos;
+    out.renamed.push('Column ' + cfColLetter_(pos) + ' "' + hdr[pos] + '" is used for the question that was titled "'
+      + CF_TITLES[key][0] + '…".');
+  });
+  return out;
+}
+
+// Plain text of every answer, as the emails show it.
+function cfConcernFromRow_(d, cols) {
+  function g(k) { return cols[k] == null ? '' : String(d[cols[k]] == null ? '' : d[cols[k]]).trim(); }
+  var subRaw = g('submitter');
+  var m = subRaw.match(CF_PORTAL_RE);
+  var supportType  = g('support') || 'N/A', supportOther = g('supportOther');
+  var concernType  = g('concern') || 'N/A', concernOther = g('concernOther');
+  return {
+    submittedAt:     g('ts') || 'N/A',
+    submitterName:   (m ? subRaw.replace(CF_PORTAL_RE, '').trim() : subRaw) || 'N/A',
+    submitterEmail:  g('email') || (m ? m[1] : ''),
+    viaPortal:       !!m && !g('email'),
+    onBehalf:        g('onBehalf') || 'No',
+    onBehalfOf:      g('onBehalfOf'),
+    employee:        g('emp'),
+    empName:         g('emp') || '[Name Not Provided]',
+    empRole:         g('role') || 'N/A',
+    empSite:         g('site') || 'N/A',
+    todayDate:       g('today') || 'N/A',
+    convDate:        g('conv') || 'N/A',
+    firstOccurrence: g('firstTime') || 'N/A',
+    supportLabel:    supportOther ? supportType + ' — ' + supportOther : supportType,
+    delivery:        g('delivery') || 'N/A',
+    concernLabel:    concernOther ? concernType + ' — ' + concernOther : concernType,
+    history:         g('history') || g('legacyDetails') || 'N/A',
+    hrNextSteps:     g('hrNext') || 'N/A',
+    nextStepsDesc:   g('nextDesc')
+  };
+}
+
+// Value to write into the original tab. Text gets a leading apostrophe so Sheets
+// stores it exactly as typed (never turned into a date, number or formula);
+// dates and numbers are written as they are.
+function cfCellOut_(v) {
+  if (v instanceof Date || typeof v === 'number' || typeof v === 'boolean') return v;
+  var s = String(v == null ? '' : v);
+  return s === '' ? '' : "'" + s;
+}
+
+// 0-based column of "Submitted Via" on the original tab; added at the far right
+// (after every existing column) the first time it is needed.
+function cfEnsureViaColumn_(sheet, hRow) {
+  var hdr = cfHeader_(sheet, hRow);
+  for (var i = 0; i < hdr.length; i++) if (cfNorm_(hdr[i]) === cfNorm_(VIA_HEADER)) return i;
+  var col = sheet.getLastColumn();   // 0-based index of the column after the last one
+  sheet.getRange(hRow, col + 1).setValue(VIA_HEADER).setFontWeight('bold');
+  return col;
+}
+
+// Row (1-based) on `sheet` whose timestamp and employee match, searching from
+// the bottom. 0 if none.
+function cfFindRow_(sheet, hRow, cols, tsText, emp, tz) {
+  var last = sheet.getLastRow();
+  if (last <= hRow) return 0;
+  var w = Math.max(cols.ts, cols.emp) + 1;
+  var data = sheet.getRange(hRow + 1, 1, last - hRow, w).getValues();
+  var want = cfNorm_(emp);
+  for (var i = data.length - 1; i >= 0; i--) {
+    if (cellText_(data[i][cols.ts], tz).trim() === tsText && cfNorm_(data[i][cols.emp]) === want) return hRow + 1 + i;
+  }
+  return 0;
+}
+
+// Copies one new-form response into the original tab. Safe to run more than
+// once for the same response: a response that is already there is never added
+// again, and an edited response updates its earlier copy (timestamp kept).
+function cfCopyToOriginal_(newSheet, newRow, raw, nCols, oldSheet, oldHRow, oCols) {
+  var tz     = Session.getScriptTimeZone();
+  var tsText = cellText_(raw[nCols.ts], tz).trim();
+  var emp    = String(raw[nCols.emp] == null ? '' : raw[nCols.emp]).trim();
+  if (!/^\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2}:\d{2}$/.test(tsText)) throw new Error('The response has no valid timestamp ("' + tsText + '").');
+  if (!emp) throw new Error('The response has no employee name.');
+
+  var props = PropertiesService.getScriptProperties();
+  var key   = 'CF_COPY_' + newSheet.getSheetId() + '_' + newRow;
+  var lock  = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var viaCol = cfEnsureViaColumn_(oldSheet, oldHRow);
+    var saved  = props.getProperty(key);
+
+    if (saved) {
+      // This response was copied before, so this is an edit of it.
+      saved = JSON.parse(saved);
+      var r = cfFindRow_(oldSheet, oldHRow, oCols, saved.ts, saved.emp, tz);
+      if (!r) throw new Error('This response was edited, but its earlier copy (timestamp ' + saved.ts + ', '
+        + saved.emp + ') is no longer on the "Performance Concern Form" tab. Nothing was changed there.');
+      // Google sometimes runs the trigger twice for one response. If no answer
+      // differs from the copy, there is nothing to do (and no emails go out).
+      var current = oldSheet.getRange(r, 1, 1, oldSheet.getLastColumn()).getValues()[0];
+      var changed = CF_COPY_FIELDS.some(function(f) {
+        return f !== 'ts' && cfSame_(current[oCols[f]], raw[nCols[f]]) === false;
+      });
+      if (!changed) return { ok: true, oldRow: r, concernTs: saved.ts, isEdit: false, duplicate: true };
+      CF_COPY_FIELDS.forEach(function(f) {
+        if (f === 'ts') return;   // keep the original timestamp: resolutions and attachments use it
+        oldSheet.getRange(r, oCols[f] + 1).setValue(cfCellOut_(raw[nCols[f]]));
+      });
+      oldSheet.getRange(r, viaCol + 1).setValue(VIA_NEW_FORM + ' (edited ' + Utilities.formatDate(new Date(), tz, 'M/d/yyyy') + ')');
+      if (cfNorm_(saved.emp) !== cfNorm_(emp)) cfRenameAttachmentEmployee_(saved.ts, saved.emp, emp);
+      SpreadsheetApp.flush();
+      saved.oldRow = r;
+      saved.emp = emp;   // the edit may have corrected the employee's name
+      props.setProperty(key, JSON.stringify(saved));
+      return { ok: true, oldRow: r, concernTs: saved.ts, isEdit: true };
+    }
+
+    // Already on the original tab (e.g. the trigger ran twice)? Then don't add it again.
+    var existing = cfFindRow_(oldSheet, oldHRow, oCols, tsText, emp, tz);
+    if (existing) {
+      props.setProperty(key, JSON.stringify({ oldRow: existing, ts: tsText, emp: emp }));
+      return { ok: true, oldRow: existing, concernTs: tsText, isEdit: false };
+    }
+
+    var width = Math.max(oldSheet.getLastColumn(), viaCol + 1);
+    var out = [];
+    for (var c = 0; c < width; c++) out.push('');
+    CF_COPY_FIELDS.forEach(function(f) { out[oCols[f]] = cfCellOut_(raw[nCols[f]]); });
+    out[viaCol] = VIA_NEW_FORM;
+    oldSheet.appendRow(out);
+    SpreadsheetApp.flush();
+
+    var at = cfFindRow_(oldSheet, oldHRow, oCols, tsText, emp, tz);
+    if (!at) throw new Error('The row was added to the "Performance Concern Form" tab but could not be read back. Please check the bottom of that tab.');
+    props.setProperty(key, JSON.stringify({ oldRow: at, ts: tsText, emp: emp }));
+    return { ok: true, oldRow: at, concernTs: tsText, isEdit: false };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Same answer? Dates compare by moment, everything else as trimmed text.
+function cfSame_(a, b) {
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  }
+  return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
+}
+
+// When an edit corrects the employee's name, files already listed for that
+// concern on "Concern Attachments" follow it (the portal matches on both).
+function cfRenameAttachmentEmployee_(concernTs, fromEmp, toEmp) {
+  var sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(ATTACH_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return;
+  var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues();   // upload_id, concern_ts, employee
+  for (var i = 0; i < data.length; i++) {
+    if (String(data[i][1]).trim() === concernTs && cfNorm_(data[i][2]) === cfNorm_(fromEmp)) {
+      sheet.getRange(i + 2, 3).setNumberFormat('@').setValue(textSafe_(toEmp));
+    }
+  }
+}
+
+// Drive file IDs in a Forms file-upload answer.
+function cfDriveIds_(text) {
+  var out = [];
+  String(text == null ? '' : text).replace(/(?:[?&]id=|\/d\/)([A-Za-z0-9_-]{10,})/g, function(m, id) {
+    if (out.indexOf(id) === -1) out.push(id);
+    return m;
+  });
+  return out;
+}
+
+// Moves each uploaded file into the HR attachments folder, makes it private to
+// that folder's viewers, and lists it on the "Concern Attachments" tab (once per
+// file — its upload_id is "form_" + the Drive file ID). Returns [{name, url}].
+function cfFileUploads_(cell, concernTs, c, problems) {
+  var ids = cfDriveIds_(cell);
+  if (!ids.length) return [];
+  var ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var files = [];
+  var lock  = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sheet = getAttachSheet_(ss);
+    var last  = sheet.getLastRow();
+    var have  = {};
+    if (last > 1) sheet.getRange(2, 1, last - 1, 1).getValues().forEach(function(r) { have[String(r[0])] = true; });
+    var folder = null;
+
+    ids.forEach(function(id) {
+      var uploadId = 'form_' + id;
+      var file;
+      try { file = DriveApp.getFileById(id); }
+      catch (err) {
+        problems.push('Uploaded file ' + id + ' could not be opened: ' + err);
+        files.push({ name: 'Uploaded file', url: 'https://drive.google.com/open?id=' + id });
+        return;
+      }
+      var name = file.getName();
+      if (!have[uploadId]) {
+        try { folder = folder || getAttachFolder_(); file.moveTo(folder); }
+        catch (err) { problems.push('"' + name + '" could not be moved into the HR attachments folder (' + err + '). It is still in the form\'s upload folder.'); }
+        try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); }
+        catch (err) { problems.push('"' + name + '": its link sharing could not be turned off (' + err + ').'); }
+        try {
+          file.setName(cleanFileName_((c.employee || 'Concern') + ' — ' + concernTs.split(' ')[0].replace(/\//g, '-') + ' — ' + name));
+          file.setDescription('Performance concern attachment (uploaded with the concern form)\n'
+            + 'Employee: ' + c.employee + '\nConcern submitted: ' + concernTs + '\nUploaded by: ' + c.submitterName);
+        } catch (err) { Logger.log('Could not rename ' + id + ': ' + err); }
+        var row = [uploadId, concernTs, c.employee, id, name, file.getMimeType(), String(file.getSize()),
+                   c.submitterName, 'Concern form', '', new Date().toISOString()];
+        var r = sheet.getLastRow() + 1;
+        sheet.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row.map(textSafe_)]);
+        have[uploadId] = true;
+      }
+      files.push({ name: name, url: file.getUrl() });
+    });
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return files;
+}
+
+// HR + Regional PM notification and the submitter's receipt — the same emails
+// as v7. opt: { files: [{name, url}], updated: bool, receiptExtra: string }
+function cfSendConcernEmails_(c, opt) {
+  opt = opt || {};
+  var files = opt.files || [];
+  var attachBlock = files.length
+    ? 'Attachments (' + files.length + '):\n' + files.map(function(f) { return '  ' + f.name + ' — ' + f.url; }).join('\n') + '\n'
+    : '';
+  var submitterEmail = c.submitterEmail;
+  var region = getRegionForPM(submitterEmail);
+  if (!region) region = detectRegion(c.empSite === 'N/A' ? '' : c.empSite);
+
+  var subject = '[NJTC HR] ' + (opt.updated ? 'Updated' : 'New') + ' Performance Concern — ' + c.empName + ' (' + c.hrNextSteps + ')';
+  var body = (opt.updated
+      ? 'A performance concern was edited by the person who submitted it. The updated answers are below.\n\n'
+      : 'A new performance concern has been submitted via the NJTC Staff Portal.\n\n')
+    + '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'SUBMISSION DETAILS\n'
+    + '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'Submitted:        ' + c.submittedAt + '\n'
+    + 'Submitted By:     ' + c.submitterName + '\n'
+    + 'Submitter Email:  ' + (submitterEmail || 'N/A') + '\n'
+    + (c.onBehalf === 'Yes' ? 'On Behalf Of:     ' + c.onBehalfOf + '\n' : '')
+    + '\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'EMPLOYEE INFORMATION\n'
+    + '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'Employee Name:      ' + c.empName + '\n'
+    + 'Role:               ' + c.empRole + '\n'
+    + 'Site:               ' + c.empSite + '\n'
+    + 'Today\'s Date:       ' + c.todayDate + '\n'
+    + 'Conversation Date:  ' + c.convDate + '\n'
+    + 'First Occurrence:   ' + c.firstOccurrence + '\n'
+    + '\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'CONCERN DETAILS\n'
+    + '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'Support Type:   ' + c.supportLabel + '\n'
+    + 'Delivered Via:  ' + c.delivery + '\n'
+    + 'Concern Type:   ' + c.concernLabel + '\n\n'
+    + 'Historical Details:\n' + c.history + '\n'
+    + '\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'REQUESTED NEXT STEPS\n'
+    + '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'HR Next Steps: ' + c.hrNextSteps + '\n'
+    + (c.nextStepsDesc ? 'Additional Notes:\n' + c.nextStepsDesc + '\n' : '')
+    + (attachBlock ? '\n' + attachBlock : '')
+    + '\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n'
+    + 'View all submissions in the Google Sheet linked to this form.';
+
+  GmailApp.sendEmail(HR_EMAIL, subject, body);
+
+  var pms = (region && REGIONS[region]) ? REGIONS[region] : [].concat(REGIONS.NE, REGIONS.SW);
+  if (!(region && REGIONS[region])) Logger.log('Region unknown for site: ' + c.empSite + '. Sending to all PMs.');
+  pms.forEach(function(recipient) {
+    if (normalizeEmail(recipient) !== normalizeEmail(submitterEmail) && recipient.indexOf('@') !== -1) {
+      GmailApp.sendEmail(recipient, subject, body);
+    }
+  });
+
+  var sEmail = String(submitterEmail || '').trim();
+  if (sEmail && sEmail.indexOf('@') !== -1) {
+    var partnerEmail = isKnownPM(sEmail) ? getPartner(sEmail) : null;
+    var confirmSubject = opt.updated
+      ? '[NJTC] Your updated concern submission has been received'
+      : '[NJTC] Your concern submission has been received';
+    var confirmBody = 'Hi ' + c.submitterName + ',\n\n'
+      + (opt.updated
+          ? 'Your edits to your performance concern form have been saved and HR has been notified.\n\n'
+          : 'Your performance concern form has been successfully submitted and HR has been notified.\n\n')
+      + 'Summary of your submission:\n'
+      + '• Employee:                   ' + c.empName + ' (' + c.empRole + ') at ' + c.empSite + '\n'
+      + '• Date Conversation Occurred: ' + c.convDate + '\n'
+      + '• First Documented Occurrence:' + c.firstOccurrence + '\n'
+      + '• Support Type:               ' + c.supportLabel + '\n'
+      + '• Delivery Method:            ' + c.delivery + '\n'
+      + '• Concern Type:               ' + c.concernLabel + '\n'
+      + '• Relevant Details:           ' + c.history + '\n'
+      + '• HR Next Steps Requested:    ' + c.hrNextSteps + '\n'
+      + (c.nextStepsDesc ? '• Additional Context for HR:  ' + c.nextStepsDesc + '\n' : '')
+      + (c.onBehalf === 'Yes' ? '• Submitted on behalf of:     ' + c.onBehalfOf + '\n' : '')
+      + (files.length ? '• Attachments:                ' + files.length + ' file(s)\n' : '')
+      + '• Submitted: ' + c.submittedAt + '\n\n'
+      + (opt.receiptExtra ? opt.receiptExtra + '\n\n' : '')
+      + 'HR will follow up with you regarding next steps. If this concern requires immediate '
+      + 'attention or escalation, please contact the Executive Director of Programming (EDP) directly.\n\n'
+      + 'Thank you,\nNJTC Program Administration';
+
+    GmailApp.sendEmail(sEmail, confirmSubject, confirmBody);
+    if (partnerEmail && partnerEmail.indexOf('@') !== -1) GmailApp.sendEmail(partnerEmail, confirmSubject, confirmBody);
+  }
+
+  Logger.log('Notifications sent — Employee: ' + c.empName + ' | Region: ' + (region || 'UNKNOWN') + ' | Next Steps: ' + c.hrNextSteps);
+}
+
+function cfUnique_(list) {
+  var seen = {}, out = [];
+  list.forEach(function(e) {
+    var k = normalizeEmail(e);
+    if (k && k.indexOf('@') !== -1 && !seen[k]) { seen[k] = true; out.push(e); }
+  });
+  return out;
+}
+
+function cfAdminEmail_(subject, body) {
+  try { GmailApp.sendEmail(cfUnique_(ADMIN_EMAILS).join(','), subject, body); }
+  catch (err) { Logger.log('Admin email failed: ' + err + '\n' + subject + '\n' + body); }
+}
+
+// Sends a notice only the first time this exact notice comes up (e.g. a
+// question was renamed), so admins are not emailed on every submission.
+function cfNoticeOnce_(subject, lines) {
+  if (!lines.length) return;
+  var text = subject + '\n' + lines.join('\n');
+  var key  = 'CF_NOTE_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text)).slice(0, 22);
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty(key)) return;
+  props.setProperty(key, new Date().toISOString());
+  cfAdminEmail_(subject, lines.join('\n') + '\n\nNothing needs to be done if this was intended. '
+    + 'Answers are still matched to the right columns. This notice is sent once.');
+}
+
+// ── New form ─────────────────────────────────────────────────────────────────
+function cfHandleNewForm_(e, sheet) {
+  var problems = [];
+  var row = e.range.getRow();
+  var ss  = sheet.getParent();
+  var c   = null, copy = { ok: false }, files = [], raw = [], nCols = null;
+  try {
+    var nH = cfHeaderRow_(sheet);
+    if (!nH) throw new Error('No "Timestamp" header was found on the "' + sheet.getName() + '" tab.');
+    var nRes = cfResolveColumns_(cfHeader_(sheet, nH), CF_NEW_POS);
+    nCols = nRes.cols;
+    nRes.problems.forEach(function(p) { problems.push('"' + sheet.getName() + '" tab: ' + p); });
+
+    var oldSheet = cfSheetByGid_(ss, CONCERN_SHEET_GID);
+    var oH = oldSheet ? cfHeaderRow_(oldSheet) : 0;
+    if (!oldSheet) problems.push('The "Performance Concern Form" tab (gid ' + CONCERN_SHEET_GID + ') was not found.');
+    else if (!oH) problems.push('No "Timestamp" header was found on the "Performance Concern Form" tab.');
+    var oRes = oH ? cfResolveColumns_(cfHeader_(oldSheet, oH), CF_OLD_POS) : { cols: {}, renamed: [], problems: [] };
+    oRes.problems.forEach(function(p) { problems.push('"Performance Concern Form" tab: ' + p); });
+
+    var width = sheet.getLastColumn();
+    raw = sheet.getRange(row, 1, 1, width).getValues()[0];
+    var disp = sheet.getRange(row, 1, 1, width).getDisplayValues()[0];
+    c = cfConcernFromRow_(disp, nCols);
+
+    if (!problems.length) {
+      try { copy = cfCopyToOriginal_(sheet, row, raw, nCols, oldSheet, oH, oRes.cols); }
+      catch (err) { problems.push('Copying to the "Performance Concern Form" tab failed: ' + err.message); }
+    }
+    if (nCols.upload != null) {
+      if (copy.ok) {
+        try { files = cfFileUploads_(raw[nCols.upload], copy.concernTs, c, problems); }
+        catch (err) { problems.push('Uploaded files: ' + err.message); }
+      } else {
+        // Not copied, so the files are left where the form put them; HR still gets the links.
+        files = cfDriveIds_(raw[nCols.upload]).map(function(id, i) {
+          return { name: 'Uploaded file ' + (i + 1), url: 'https://drive.google.com/open?id=' + id };
+        });
+      }
+    }
+    cfNoticeOnce_('[NJTC] Concern form: a question title changed',
+      nRes.renamed.map(function(s) { return '"' + sheet.getName() + '" tab: ' + s; })
+        .concat(oRes.renamed.map(function(s) { return '"Performance Concern Form" tab: ' + s; })));
+  } catch (err) {
+    problems.push(err.message || String(err));
+  }
+
+  if (copy.duplicate) {
+    Logger.log('Row ' + row + ' of "' + sheet.getName() + '" was already handled and nothing changed — no emails sent.');
+  } else if (c) {
+    try { cfSendConcernEmails_(c, { files: files, updated: !!copy.isEdit }); }
+    catch (err) { problems.push('Emails could not be sent: ' + err.message); }
+  } else {
+    legacyOnFormSubmitV7_(e);   // could not read the answers — send what v7 would
+  }
+
+  if (problems.length) {
+    cfAdminEmail_('[NJTC] New concern form — please check row ' + row + ' of "' + sheet.getName() + '"',
+      'A response on the NEW performance concern form needs attention.\n\n'
+      + 'Row:        ' + row + ' of the "' + sheet.getName() + '" tab\n'
+      + 'Submitted:  ' + (c ? c.submittedAt : 'unknown') + '\n'
+      + 'Employee:   ' + (c ? c.empName : 'unknown') + '\n'
+      + 'Submitter:  ' + (c ? c.submitterName : 'unknown') + '\n'
+      + 'Copied to the "Performance Concern Form" tab: '
+      + (copy.ok ? 'yes, row ' + copy.oldRow : 'NO — it will not show in the portal until it is copied there by hand') + '\n\n'
+      + 'What went wrong:\n• ' + problems.join('\n• '));
+  }
+}
+
+// ── Original form (also used by the portal's built-in form) ───────────────────
+function cfHandleOldForm_(e, sheet) {
+  var hRow = cfHeaderRow_(sheet);
+  var res  = hRow ? cfResolveColumns_(cfHeader_(sheet, hRow), CF_OLD_POS) : null;
+  if (!res || res.problems.length) {
+    // The columns could not be matched with certainty — send exactly what v7 sent.
+    legacyOnFormSubmitV7_(e);
+    cfNoticeOnce_('[NJTC] Concern form: columns on the "Performance Concern Form" tab could not be matched',
+      res ? res.problems : ['No "Timestamp" header was found in the top 5 rows.']);
+    return;
+  }
+  try {
+    var row   = e.range.getRow();
+    var width = sheet.getLastColumn();
+    var disp  = sheet.getRange(row, 1, 1, width).getDisplayValues()[0];
+    var c     = cfConcernFromRow_(disp, res.cols);
+    var launched = !!PropertiesService.getScriptProperties().getProperty(LAUNCH_PROP);
+    var flagged  = launched && !c.viaPortal;
+
+    var alreadyFlagged = false;
+    try {
+      var lock = LockService.getScriptLock();
+      lock.waitLock(30000);
+      try {
+        var viaCol = cfEnsureViaColumn_(sheet, hRow);
+        var cell   = sheet.getRange(row, viaCol + 1);
+        alreadyFlagged = String(cell.getValue()).indexOf('⚠') === 0;
+        cell.setValue(c.viaPortal ? VIA_PORTAL : (flagged || alreadyFlagged ? VIA_OLD_FORM_FLAG : VIA_OLD_FORM));
+      } finally { lock.releaseLock(); }
+    } catch (err) { Logger.log('Could not fill "' + VIA_HEADER + '" for row ' + row + ': ' + err); }
+
+    var extra = flagged
+      ? 'Next time, please use the new Performance Concern Form — it lets you attach screenshots and photos'
+        + (NEW_FORM_URL ? ': ' + NEW_FORM_URL : ' (your Program Manager can send you the link).')
+      : '';
+    cfSendConcernEmails_(c, { receiptExtra: extra });
+
+    if (flagged && !alreadyFlagged) cfOldFormAlert_(c, row);
+    cfNoticeOnce_('[NJTC] Concern form: a question title changed',
+      res.renamed.map(function(s) { return '"Performance Concern Form" tab: ' + s; }));
+  } catch (err) {
+    Logger.log('Error in onFormSubmit: ' + err.toString());
+    GmailApp.sendEmail(
+      HR_EMAIL,
+      '[NJTC] Form submission notification error',
+      'A form was submitted but the notification script encountered an error:\n\n' +
+      err.toString() +
+      '\n\nPlease check the Google Sheet directly.'
+    );
+  }
+}
+
+function cfOldFormAlert_(c, row) {
+  try {
+    GmailApp.sendEmail(cfUnique_(OLD_FORM_ALERT_EMAILS).join(','),
+      '[NJTC] Old concern form used — ' + c.submitterName,
+      'A performance concern was submitted on the OLD Google Form instead of the new one.\n\n'
+      + 'Submitted:     ' + c.submittedAt + '\n'
+      + 'Submitted by:  ' + c.submitterName + (c.submitterEmail ? ' (' + c.submitterEmail + ')' : '') + '\n'
+      + 'Employee:      ' + c.empName + '\n'
+      + 'Site:          ' + c.empSite + '\n'
+      + 'Row:           ' + row + ' of the "Performance Concern Form" tab\n\n'
+      + 'The concern itself was received normally: HR and the Regional PMs were notified and it is in the portal. '
+      + 'This email is only so the submitter can be pointed to the new form'
+      + (NEW_FORM_URL ? ':\n' + NEW_FORM_URL : '.') + '\n\n'
+      + 'Concerns submitted through the portal are not flagged — the portal uses the old form behind the scenes.');
+  } catch (err) {
+    Logger.log('Old-form alert failed: ' + err);
+  }
+}
+
+// ── Editor functions ─────────────────────────────────────────────────────────
+// Run ONCE when the new form has been shared with staff. From then on, any
+// response made directly on the OLD Google Form is flagged and alerted.
+function launchNewForm() {
+  var props = PropertiesService.getScriptProperties();
+  var at = props.getProperty(LAUNCH_PROP);
+  if (!at) { at = new Date().toISOString(); props.setProperty(LAUNCH_PROP, at); }
+  Logger.log('New form launched at ' + at + '. Old-form responses are now flagged and alerted.');
+}
+
+function undoLaunchNewForm() {
+  PropertiesService.getScriptProperties().deleteProperty(LAUNCH_PROP);
+  Logger.log('Launch undone. Old-form responses are no longer flagged or alerted.');
+}
+
+// Read-only check. Changes nothing, sends nothing. Shows how every question is
+// matched on both tabs, how recent concerns are classified, and the setup.
+function selfCheckV8() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var tz = Session.getScriptTimeZone();
+  var L  = function(s) { Logger.log(s); };
+
+  function report(label, sheet, posMap) {
+    if (!sheet) { L('✗ ' + label + ': tab NOT FOUND'); return null; }
+    L('── ' + label + ': "' + sheet.getName() + '" (gid ' + sheet.getSheetId() + ')');
+    var form = ''; try { form = sheet.getFormUrl() || ''; } catch (err) {}
+    L('   Linked form: ' + (form || 'none'));
+    var h = cfHeaderRow_(sheet);
+    if (!h) { L('   ✗ No "Timestamp" header in the top 5 rows'); return null; }
+    var hdr = cfHeader_(sheet, h);
+    var res = cfResolveColumns_(hdr, posMap);
+    L('   Header row: ' + h + ' · data rows: ' + Math.max(0, sheet.getLastRow() - h));
+    Object.keys(posMap).forEach(function(k) {
+      var i = res.cols[k];
+      L('   ' + (i == null ? '✗ ' : '✓ ') + k + ' → ' + (i == null ? 'not matched' : cfColLetter_(i) + ' "' + hdr[i].slice(0, 60) + '"'));
+    });
+    res.renamed.forEach(function(s) { L('   ⓘ ' + s); });
+    res.problems.forEach(function(s) { L('   ✗ PROBLEM: ' + s); });
+    var via = hdr.map(cfNorm_).indexOf(cfNorm_(VIA_HEADER));
+    if (label.indexOf('Original') === 0) L('   "' + VIA_HEADER + '" column: ' + (via >= 0 ? cfColLetter_(via) : 'not yet (added on the next submission)'));
+    return { sheet: sheet, h: h, res: res, via: via };
+  }
+
+  var o = report('Original tab', cfSheetByGid_(ss, CONCERN_SHEET_GID), CF_OLD_POS);
+  var n = report('New form tab', cfNewSheet_(ss), CF_NEW_POS);
+
+  if (o && !o.res.problems.length) {
+    var last = o.sheet.getLastRow(), first = Math.max(o.h + 1, last - 14);
+    if (last >= first) {
+      L('── Last ' + (last - first + 1) + ' concerns on the original tab (how v8 classifies them):');
+      var w = o.sheet.getLastColumn();
+      var d = o.sheet.getRange(first, 1, last - first + 1, w).getDisplayValues();
+      d.forEach(function(r, i) {
+        var c = cfConcernFromRow_(r, o.res.cols);
+        L('   row ' + (first + i) + ' · ' + c.submittedAt + ' · ' + c.empName + ' · '
+          + (c.viaPortal ? 'Central portal' : 'Google Form') + (o.via >= 0 && r[o.via] ? ' · now: ' + r[o.via] : ''));
+      });
+    }
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  L('── Launch: ' + (props.getProperty(LAUNCH_PROP) ? 'launched ' + props.getProperty(LAUNCH_PROP) + ' (old-form use is flagged)' : 'not launched (nothing is flagged yet)'));
+  L('   NEW_FORM_URL: ' + (NEW_FORM_URL || '(blank)'));
+  L('   Old-form alerts go to: ' + cfUnique_(OLD_FORM_ALERT_EMAILS).join(', '));
+  L('   Problems with a new-form copy go to: ' + cfUnique_(ADMIN_EMAILS).join(', '));
+  var copies = props.getKeys().filter(function(k) { return k.indexOf('CF_COPY_') === 0; }).length;
+  L('   New-form responses copied so far: ' + copies);
+
+  var fid = props.getProperty(ATTACH_FOLDER_PROP);
+  if (!fid) { L('── Attachments folder: not set up yet (run setupAttachments)'); }
+  else {
+    try {
+      var f = DriveApp.getFolderById(fid);
+      var viewers = f.getViewers().concat(f.getEditors()).map(function(u) { return normalizeEmail(u.getEmail()); });
+      var me = normalizeEmail(Session.getEffectiveUser().getEmail());
+      var missing = ATTACH_VIEWERS.filter(function(e) { var x = normalizeEmail(e); return x !== me && viewers.indexOf(x) === -1; });
+      L('── Attachments folder: ' + f.getName() + ' · ' + f.getUrl());
+      L('   ' + (missing.length ? 'Not shared yet with: ' + missing.join(', ') + ' → run setupAttachments' : 'Shared with everyone in ATTACH_VIEWERS ✓'));
+    } catch (err) { L('── Attachments folder: could not open (' + err + ')'); }
+  }
+
+  var trig = ScriptApp.getProjectTriggers().filter(function(t) {
+    return t.getHandlerFunction() === 'onFormSubmit' && t.getEventType() === ScriptApp.EventType.ON_FORM_SUBMIT;
+  });
+  L('── Form-submit trigger: ' + (trig.length === 1 ? 'installed ✓' : trig.length + ' found' + (trig.length ? ' (more than one — each response would be handled twice)' : ' — run installTrigger')));
+  L('Done. Nothing was changed.');
 }

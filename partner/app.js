@@ -1584,7 +1584,7 @@
       out.push({
         id: out.length, ts, dt, date: ts.split(' ')[0], emp, role: g(6), submitter: g(2).replace(/\s*\[[^\]]*@[^\]]*\]\s*$/, ''),
         support: g(9), delivery: g(11), site: g(12), type: (type === 'Other (please explain below)' && other) ? other : type,
-        detail: g(16), hr, first: g(19), files,
+        detail: g(16) || g(15), hr, first: g(19), files,
         fields: hdr.map((x, j) => [x, g(j)]).filter(([x, v], j) => x && v && j !== upCol)
       });
     }
