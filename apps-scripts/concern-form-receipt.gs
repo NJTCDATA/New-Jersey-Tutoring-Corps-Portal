@@ -143,7 +143,7 @@ const NEW_CONCERN_SHEET_GID  = 2050401207;                  // "Portal Performan
 const NEW_CONCERN_SHEET_NAME = 'Portal Performance Concern';
 // Link to the NEW form (the "Send" → link). Shown in old-form alerts and in the
 // receipt of anyone who used the old form after launch. Leave '' to leave it out.
-const NEW_FORM_URL = '';
+const NEW_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSe5EqNAqy4C2TCJ0mjyJXx6TBgMl5W5pmt80n2yO-lsxBRUMA/viewform';
 // Column added at the far right of the original tab.
 const VIA_HEADER        = 'Submitted Via';
 const VIA_PORTAL        = 'Central portal';
