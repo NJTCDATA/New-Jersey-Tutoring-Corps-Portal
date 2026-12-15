@@ -18,7 +18,9 @@
  *       with the uploaded files listed.
  *     • If the submitter later edits the response, the copied row is updated in
  *       place (its timestamp is kept so resolutions and attachments stay linked)
- *       — never copied twice.
+ *       — never copied twice. Each copied response is marked in a "Copied To"
+ *       column at the far right of the new tab, so deleting a row there (e.g.
+ *       a test) is safe: the next response that reuses the row is new.
  *   The original tab gets one new column at the far right, "Submitted Via":
  *       Central portal · New form · Google Form (old) · ⚠ Old Google Form
  *   Portal submissions are recognised by the "[email]" the portal adds to the
@@ -1087,6 +1089,21 @@ function cfEnsureViaColumn_(sheet, hRow) {
   return col;
 }
 
+// "Copied To" column on the new form's tab (added at the far right, once).
+var CF_MARK_HEADER = 'Copied To';
+function cfEnsureMarkColumn_(sheet) {
+  var hRow = cfHeaderRow_(sheet) || 1;
+  var hdr = cfHeader_(sheet, hRow);
+  for (var i = 0; i < hdr.length; i++) if (cfNorm_(hdr[i]) === cfNorm_(CF_MARK_HEADER)) return i;
+  var col = sheet.getLastColumn();
+  sheet.getRange(hRow, col + 1).setValue(CF_MARK_HEADER).setFontWeight('bold');
+  return col;
+}
+function cfMark_(sheet, row, col, oldRow, ts) {
+  sheet.getRange(row, col + 1).setValue('Performance Concern Form row ' + oldRow + ' (' + ts + ')');
+  SpreadsheetApp.flush();
+}
+
 // Row (1-based) on `sheet` whose timestamp and employee match, searching from
 // the bottom. 0 if none.
 function cfFindRow_(sheet, hRow, cols, tsText, emp, tz) {
@@ -1118,6 +1135,14 @@ function cfCopyToOriginal_(newSheet, newRow, raw, nCols, oldSheet, oldHRow, oCol
   try {
     var viaCol = cfEnsureViaColumn_(oldSheet, oldHRow);
     var saved  = props.getProperty(key);
+    // A copied response is marked in the "Copied To" column of its own row.
+    // Editing a response keeps that mark; deleting the row (e.g. a test) takes
+    // it away, and the next new response then reuses the row number. So a saved
+    // copy only counts when its row still carries the mark - otherwise a new
+    // response would be mistaken for an edit of the deleted one.
+    var markCol = cfEnsureMarkColumn_(newSheet);
+    var mark    = String(newSheet.getRange(newRow, markCol + 1).getValue() || '').trim();
+    if (saved && !mark) { props.deleteProperty(key); saved = null; }
 
     if (saved) {
       // This response was copied before, so this is an edit of it.
@@ -1142,6 +1167,7 @@ function cfCopyToOriginal_(newSheet, newRow, raw, nCols, oldSheet, oldHRow, oCol
       saved.oldRow = r;
       saved.emp = emp;   // the edit may have corrected the employee's name
       props.setProperty(key, JSON.stringify(saved));
+      cfMark_(newSheet, newRow, markCol, r, saved.ts);
       return { ok: true, oldRow: r, concernTs: saved.ts, isEdit: true };
     }
 
@@ -1149,6 +1175,7 @@ function cfCopyToOriginal_(newSheet, newRow, raw, nCols, oldSheet, oldHRow, oCol
     var existing = cfFindRow_(oldSheet, oldHRow, oCols, tsText, emp, tz);
     if (existing) {
       props.setProperty(key, JSON.stringify({ oldRow: existing, ts: tsText, emp: emp }));
+      cfMark_(newSheet, newRow, markCol, existing, tsText);
       return { ok: true, oldRow: existing, concernTs: tsText, isEdit: false };
     }
 
@@ -1163,6 +1190,7 @@ function cfCopyToOriginal_(newSheet, newRow, raw, nCols, oldSheet, oldHRow, oCol
     var at = cfFindRow_(oldSheet, oldHRow, oCols, tsText, emp, tz);
     if (!at) throw new Error('The row was added to the "Performance Concern Form" tab but could not be read back. Please check the bottom of that tab.');
     props.setProperty(key, JSON.stringify({ oldRow: at, ts: tsText, emp: emp }));
+    cfMark_(newSheet, newRow, markCol, at, tsText);
     return { ok: true, oldRow: at, concernTs: tsText, isEdit: false };
   } finally {
     lock.releaseLock();
