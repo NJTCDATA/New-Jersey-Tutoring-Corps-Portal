@@ -5636,6 +5636,9 @@
     // Optional File-upload question on the form ("Supporting Documentation
     // (Screenshots/Photos)") — shown as 📎 Attachments, not as a text answer.
     const _upCol = _hdr.findIndex(h => /supporting documentation/i.test(h));
+    // "Submitted Via" (added by the v8 Apps Script): Central portal / New form /
+    // Google Form (old) / ⚠ Old Google Form.
+    const _viaCol = _hdr.findIndex(h => /^submitted via$/i.test(h));
     const TS_RE = /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
     for (let i = hRow + 1; i < rows.length; i++) {
       const cols = rows[i];
@@ -5663,7 +5666,9 @@
         site:         normDistrict(cols[12]),
         concern_type: cType,
         concern_label:(cType==='Other (please explain below)'&&cOther) ? cOther : cType,
-        concern_detail:(cols[16]||'').trim(),
+        // Column Q is a retired question (only the oldest concerns have it); every
+        // concern has the historical-details answer in column P.
+        concern_detail:(cols[16]||'').trim() || (cols[15]||'').trim(),
         hr_action:    (()=>{ let hr_action = (cols[17]||'').trim(); if (hr_action === 'Yes') hr_action = 'On Watch'; if (hr_action === 'No') hr_action = 'No Action'; return hr_action; })(),
         first_time:   (cols[19]||'').trim(),
         hr_followup:  (cols[20]||'').trim(),
@@ -5671,6 +5676,7 @@
         // "Read full entry" pop-up (profile + Support Log) so nothing is cut off.
         fields:       _hdr.map((h, j) => [h, (cols[j] || '').trim()]).filter(([h, v], j) => h && v && j !== _upCol),
         form_files:   _upCol >= 0 ? _driveIdsFromText(cols[_upCol]) : [],
+        via:          _viaCol >= 0 ? (cols[_viaCol]||'').trim() : '',
       });
     }
     return fresh;
@@ -5895,7 +5901,7 @@
                 ? `<button class="sl-resolve-btn" onclick="showSLResolveModal('${c.ts.replace(/'/g,"\\'")}')">Resolve</button>`
                 : '<span class="sl-cell-muted">Pending HR</span>';
             html += `<div class="sl-row${isRes?' sl-row-resolved':''}">
-              <span><span class="sl-badge ${isRes?'sl-badge-res':'sl-badge-open'}">${isRes?'✓ Resolved':'● Open'}</span></span>
+              <span><span class="sl-badge ${isRes?'sl-badge-res':'sl-badge-open'}">${isRes?'✓ Resolved':'● Open'}</span>${String(c.via||'').startsWith('⚠') ? '<span title="Submitted on the old Google Form, not the new one" style="display:block;margin-top:.2rem;font-size:.65rem;font-weight:600;color:#b45309">⚠ Old form</span>' : ''}</span>
               <span class="sl-col-date sl-cell-muted">${dateStr}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${submitter}">${submitter}</span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${emp}"><strong>${emp}</strong></span>
