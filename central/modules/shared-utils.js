@@ -764,7 +764,7 @@
     onBehalfYesNo:   'entry.1911489470',  // Are you completing on behalf? Yes/No
     onBehalfOf:      'entry.580089576',   // Name & role of person on behalf of
     empName:         'entry.1590438580',  // Employee Name
-    empRole:         'entry.2044182643',  // Employee Role (SC/Tutor/IC/Dual Role/Other)
+    empRole:         'entry.2044182643',  // Employee Role (Tutor / Site leader / Other: free text)
     todayYear:       'entry.701375141_year',
     todayMonth:      'entry.701375141_month',
     todayDay:        'entry.701375141_day',
@@ -5019,9 +5019,9 @@
     if (n===2) {
       if (!document.getElementById('f_empName').value.trim()) errs.push('Employee name is required.');
       if (!document.getElementById('f_empRole').value) errs.push('Employee role is required.');
+      else if (document.getElementById('f_empRole').value === 'Other' && !document.getElementById('f_empRoleOther').value.trim()) errs.push('Please type the employee\'s role.');
       if (!document.getElementById('f_empSite').value) errs.push('Employee site is required.');
       if (!document.getElementById('f_todayDate').value) errs.push("Today's date is required.");
-      if (!document.getElementById('f_convDate').value) errs.push('Date conversation occurred is required.');
       if (!document.querySelector('input[name="firstOccurrence"]:checked')) errs.push('Please indicate if this is the first documented occurrence.');
     }
     if (n===3) {
@@ -5037,6 +5037,11 @@
   function toggleOnBehalf(val) {
     document.getElementById('onBehalfField').style.display = val==='Yes' ? 'block' : 'none';
   }
+  function toggleRoleOther(val) {
+    const el = document.getElementById('f_empRoleOther');
+    if (el) el.style.display = val === 'Other' ? 'block' : 'none';
+  }
+  window.toggleRoleOther = toggleRoleOther;
   function toggleSupportOther(val) {
     document.getElementById('supportOtherWrap').style.display = val.startsWith('Other') ? 'block' : 'none';
   }
@@ -5077,13 +5082,23 @@
     params.append(ENTRY.onBehalfYesNo,     r('onBehalf') || 'No');
     params.append(ENTRY.onBehalfOf,        g('f_onBehalfOf'));
     params.append(ENTRY.empName,           g('f_empName'));
-    params.append(ENTRY.empRole,           document.getElementById('f_empRole').value);
+    // "Other" is the Google Form's own write-in choice: it is sent as the
+    // __other_option__ marker plus the typed text, which is how the form stores it.
+    const _role = document.getElementById('f_empRole').value;
+    if (_role === 'Other') {
+      params.append(ENTRY.empRole, '__other_option__');
+      params.append(ENTRY.empRole + '.other_option_response', g('f_empRoleOther'));
+    } else {
+      params.append(ENTRY.empRole, _role);
+    }
     params.append(ENTRY.todayYear,         td.year);
     params.append(ENTRY.todayMonth,        td.month);
     params.append(ENTRY.todayDay,          td.day);
-    params.append(ENTRY.convYear,          cd.year);
-    params.append(ENTRY.convMonth,         cd.month);
-    params.append(ENTRY.convDay,           cd.day);
+    if (cd.year) {   // optional on the form: left out entirely when blank
+      params.append(ENTRY.convYear,        cd.year);
+      params.append(ENTRY.convMonth,       cd.month);
+      params.append(ENTRY.convDay,         cd.day);
+    }
     params.append(ENTRY.firstOccurrence,   r('firstOccurrence'));
     params.append(ENTRY.supportType,       r('supportType'));
     params.append(ENTRY.supportOther,      g('f_supportOther'));
@@ -5125,7 +5140,7 @@
 
   function resetConcernForm() {
     document.getElementById('concernForm').reset();
-    ['onBehalfField','supportOtherWrap','concernOtherWrap'].forEach(id => {
+    ['onBehalfField','supportOtherWrap','concernOtherWrap','f_empRoleOther'].forEach(id => {
       document.getElementById(id).style.display = 'none';
     });
     document.getElementById('formContainer').style.display = 'block';
