@@ -6636,20 +6636,27 @@
                     </div>
                     <div class="form-group">
                       <label class="form-lbl req">Employee Role</label>
-                      <select id="f_empRole" class="form-ctrl">
+                      <!-- Choices must match the Google Form's "Employee Role" question exactly:
+                           a value it doesn't list is refused and the concern never arrives. -->
+                      <select id="f_empRole" class="form-ctrl" onchange="toggleRoleOther(this.value)">
                         <option value="">Select role…</option>
                         <option>Tutor</option>
-                        <option>SC</option>
-                        <option>IC</option>
-                        <option>Dual Role</option>
-                        <option>Other</option>
+                        <option>Site leader</option>
+                        <option value="Other">Other (type below)</option>
                       </select>
+                      <input type="text" id="f_empRoleOther" class="form-ctrl" placeholder="Employee's role (e.g. Dual Role)" style="display:none;margin-top:6px"/>
                     </div>
                   </div>
                   <div class="form-group">
                     <label class="form-lbl req">Employee Site / Location</label>
                     <select id="f_empSite" class="form-ctrl">
+                      <!-- Same choices, same order, as the Google Form's "Employee Site/Location" question. -->
                       <option value="">Select site…</option>
+                      <option>Asbury Park - Bradley Elementary School</option>
+                      <option>Asbury Park - Dr. MLK Jr Middle School</option>
+                      <option>Asbury Park - Thurgood Marshall Elementary</option>
+                      <option>Berlin Boro - Berlin Community School</option>
+                      <option>Central Jersey College Prep</option>
                       <option>Clinton Township School District - Round Valley School</option>
                       <option>First Philadelphia Prep Charter School (American Paradigm)</option>
                       <option>Global Leadership Academy - GLA- West</option>
@@ -6657,9 +6664,18 @@
                       <option>Gloucester Township School District- Erial Elementary School</option>
                       <option>Gloucester Township School District- JW Lilley Elementary School</option>
                       <option>Gloucester Township School District- Loring Flemming Elementary School</option>
+                      <option>Haddon Township School District-Clyde Jennings Elementary School</option>
+                      <option>Haddon Township School District-Edison Elementary School</option>
+                      <option>Haddon Township School District-Strawbridge Elementary School</option>
+                      <option>Haddon Township School District- Stoy Elementary School</option>
+                      <option>Haddon Township School District-Van Sciver Elementary School</option>
                       <option>Hamilton Township School District- Albert E. Grice Middle School</option>
+                      <option>Hamilton Township School District-Alexander Elementary School</option>
                       <option>Hamilton Township School District- Crockett Middle School</option>
+                      <option>Hamilton Township School District- Greenwood Elementary School</option>
                       <option>Hamilton Township School District- Kuser Elementary School</option>
+                      <option>Hamilton Township School District- Mercerville Elementary School</option>
+                      <option>Hamilton Township School District- Sayen Elementary School</option>
                       <option>iLearn Charter School- Bergen ES</option>
                       <option>iLearn Charter School- Bergen MS</option>
                       <option>iLearn Charter School- Clifton ES</option>
@@ -6672,30 +6688,21 @@
                       <option>iLearn Charter School- Paterson ES</option>
                       <option>iLearn Charter School- Paterson MS</option>
                       <option>Lawrence Township- Eldridge Park School</option>
+                      <option>Lawrence Twp - Lawrence Intermediate School</option>
                       <option>Lawrence Township- Slackwood Elementary</option>
+                      <option>LEAP - LEAP Academy Charter School</option>
+                      <option>Lyndhurst - Lyndhurst MS</option>
                       <option>Monmouth County BGC- Bradley Elementary School</option>
                       <option>Monmouth County BGC- College Achieve (CAPS Neptune)</option>
-                      <option>Paterson Charter School Science & Tech.- PCSST 4-7 Campus</option>
+                      <option>Paterson Charter School Science &amp; Tech.- PCSST 4-7 Campus</option>
                       <option>Pemberton- Denbo-Crichton Location</option>
-                      <option>Riverton School District- Riverton Public School</option>
-                      <option>Waterford Township School District- Atco Elementary School</option>
-                      <option>Waterford Township School District- Waterford Elementary School</option>
+                      <option>Penns Grove - Field Street Elementary</option>
                       <option>Penns Grove - Carneys Point Regional School District- Penns Grove Middle School</option>
+                      <option>Penns Grove - P.W. Carleton Elementary</option>
+                      <option>Riverton School District- Riverton Public School</option>
+                      <option>String Theory Schools</option>
                       <option>Salem City School District- Salem - John Fenwick Academy (K-2)</option>
                       <option>Salem City School District- Salem Middle School (3-5)</option>
-                      <option>Hamilton Township School District- Mercerville Elementary School</option>
-                      <option>Hamilton Township School District- Sayen Elementary School</option>
-                      <option>Hamilton Township School District-Alexander Elementary School</option>
-                      <option>Haddon Township School District-Van Sciver Elementary School</option>
-                      <option>Haddon Township School District-Strawbridge Elementary School</option>
-                      <option>Haddon Township School District-Edison Elementary School</option>
-                      <option>Haddon Township School District-Clyde Jennings Elementary School</option>
-                      <option>Haddon Township School District- Stoy Elementary School</option>
-                      <option>Central Jersey College Prep</option>
-                      <option>Penns Grove - P.W. Carleton Elementary</option>
-                      <option>Penns Grove - Field Street Elementary</option>
-                      <option>Hoboken Dual Language Charter School (HOLA) - ES</option>
-                      <option>Hoboken Dual Language Charter School (HOLA) - MS</option>
                     </select>
                   </div>
                   <div class="form-row-2">
@@ -6704,7 +6711,7 @@
                       <input type="date" id="f_todayDate" class="form-ctrl"/>
                     </div>
                     <div class="form-group">
-                      <label class="form-lbl req">Date Conversation Occurred</label>
+                      <label class="form-lbl">Date Conversation Occurred <span style="font-weight:400;opacity:.7">(optional)</span></label>
                       <input type="date" id="f_convDate" class="form-ctrl"/>
                     </div>
                   </div>
@@ -6737,7 +6744,7 @@
                       <label class="radio-chip"><input type="radio" name="supportType" value="Observation by PM Team" onchange="toggleSupportOther(this.value)"> Observation by PM Team</label>
                       <label class="radio-chip"><input type="radio" name="supportType" value="Additional Coaching Support" onchange="toggleSupportOther(this.value)"> Additional Coaching Support</label>
                       <label class="radio-chip"><input type="radio" name="supportType" value="Reminder/Verbal Warning" onchange="toggleSupportOther(this.value)"> Reminder / Verbal Warning</label>
-                      <label class="radio-chip"><input type="radio" name="supportType" value="Other (please explain below)" onchange="toggleSupportOther(this.value)"> Other (specify below)</label>
+                      <label class="radio-chip"><input type="radio" name="supportType" value="Other (please describe below)" onchange="toggleSupportOther(this.value)"> Other (specify below)</label>
                     </div>
                   </div>
                   <div class="form-group" id="supportOtherWrap" style="display:none">

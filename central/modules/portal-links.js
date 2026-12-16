@@ -90,7 +90,15 @@
     if (!empEl) return;
     const filled = [];
     if (name && !empEl.value.trim()) { empEl.value = name; filled.push('employee <b>' + esc(name) + '</b>'); }
-    if (role && roleEl && !roleEl.value && [...roleEl.options].some(o => o.value === role)) { roleEl.value = role; filled.push('role <b>' + esc(role) + '</b>'); }
+    if (role && roleEl && !roleEl.value) {
+      // The form's roles are Tutor / Site leader / Other (typed in). Any other role
+      // is pre-filled as Other with its name, so it still reaches the form.
+      const opt = [...roleEl.options].find(o => o.value && o.value !== 'Other' && o.value.toLowerCase() === role.toLowerCase());
+      const otherEl = document.getElementById('f_empRoleOther');
+      if (opt) roleEl.value = opt.value;
+      else if (otherEl) { roleEl.value = 'Other'; otherEl.value = role.slice(0, 80); }
+      if (roleEl.value) filled.push('role <b>' + esc(role) + '</b>');
+    }
     let siteMsg = '';
     if (site && siteEl && !siteEl.value) {
       const match = bestSite(siteEl, site);
