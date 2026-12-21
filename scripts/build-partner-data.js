@@ -51,7 +51,10 @@ const CODES_OUT_PATH = path.join(ROOT, 'auth', 'partner-codes.json');
 // ── Shared core (partner/partner-report.js) ────────────────────────────────
 const sandbox = { window: {}, document: { currentScript: null }, console };
 vm.createContext(sandbox);
+// Attendance columns by header name — must load before partner-report.js uses it.
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'shared', 'pearl-att-layout.js'), 'utf8'), sandbox);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'partner', 'partner-report.js'), 'utf8'), sandbox);
+if (!sandbox.window.NJTC_PEARL_ATT) throw new Error('shared/pearl-att-layout.js did not load');
 const R = sandbox.window.NJTCPartnerReport;
 const { ATT, INST, STU, SESS, SEASONS, SEASON_ORDER, CURRENT_SEASON } = R;
 const COLUMNS = { att: ATT, inst: INST, stu: STU, sess: SESS };

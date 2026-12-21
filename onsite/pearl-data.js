@@ -335,7 +335,10 @@
     // (Header row 0 is always kept.)
     const zzz = v => /^\s*(z{3}|njtc\s*$)/i.test(v || '');
     const live = (rows, sIdx, dIdx) => rows.filter((r, i) => i === 0 || (!zzz(r[sIdx]) && !zzz(r[dIdx])));
-    const attRows  = live(normalizeAttRows(attRes.value), ATT.SCHOOL, ATT.DISTRICT);
+    // Columns matched by header name (shared/pearl-att-layout.js) — Pearl
+    // inserts columns without notice (Subject at I, 12/18/2026).
+    const attIn = window.NJTC_PEARL_ATT ? window.NJTC_PEARL_ATT.canonAttRows(attRes.value, '[Onsite]') : attRes.value;
+    const attRows  = live(normalizeAttRows(attIn), ATT.SCHOOL, ATT.DISTRICT);
     // Grade = roster grade, never the session's grade on the attendance tab.
     if (rosterRes.status === 'fulfilled' && rosterRes.value && window.NJTC_PEARL_ROSTER) {
       window.NJTC_PEARL_ROSTER.applyRosterGrades(attRows, rosterRes.value, { role: ATT.ROLE, grade: ATT.GRADE, id: ATT.USER_ID });
