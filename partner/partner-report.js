@@ -126,7 +126,12 @@
     const S = SEASONS[season];
     const body = rows => (rows || []).slice(1);
     const keep = (rows, dIdx, sIdx) => rows.filter(r => !isArchivedName(r[dIdx]) && !isArchivedName(r[sIdx]));
-    let att = keep(body(raw.att), ATT.DISTRICT, ATT.SCHOOL);
+    // Attendance columns are matched by header name (shared/pearl-att-layout.js,
+    // loaded first wherever this runs): Pearl inserts columns without notice.
+    const _attLayout = (typeof window !== 'undefined' && window.NJTC_PEARL_ATT) || null;
+    if (S.layout === 'sy2627' && !_attLayout) console.warn('[Partner report] shared/pearl-att-layout.js not loaded — attendance read by position.');
+    const attIn = (S.layout === 'sy2627' && _attLayout) ? _attLayout.canonAttRows(raw.att || [], '[' + season + ']') : raw.att;
+    let att = keep(body(attIn), ATT.DISTRICT, ATT.SCHOOL);
     let inst = keep(body(raw.inst), INST.DISTRICT, INST.SCHOOL);
     let stu = keep(body(raw.stu), STU.DISTRICT, STU.SCHOOL);
     let sess;

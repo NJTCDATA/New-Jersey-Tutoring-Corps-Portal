@@ -3025,7 +3025,12 @@
         // same 14-column layout as SY 25-26's ATT map (cols A-N), parsed with
         // the exact same ATT map and CSV parser. No translation layer needed.
         await new Promise(r => setTimeout(r, 0));
-        const attRaw  = attResult.status  === 'fulfilled' ? parseCSVLimit(attResult.value, ATT_MAX_COL).slice(1) : [];
+        // Columns are matched by header name (shared/pearl-att-layout.js): Pearl
+        // inserts columns without notice (Subject at I, 12/18/2026), and reading
+        // by position then shifts School/District/Pearl User ID.
+        const _attAll = attResult.status === 'fulfilled' ? parseCSV(attResult.value) : [];
+        const _attCanon = window.NJTC_PEARL_ATT ? window.NJTC_PEARL_ATT.canonAttRows(_attAll, tag) : _attAll;
+        const attRaw  = _attCanon.slice(1).map(r => r.slice(0, ATT_MAX_COL + 1));
         const sessRaw = sessResult.status === 'fulfilled' ? parseCSV(sessResult.value) : []; // header kept — buildSummerSessRows maps by it
         const instRaw = instResult.status === 'fulfilled' ? parseCSV(instResult.value).slice(1) : [];
         const stuRaw  = stuResult.status  === 'fulfilled' ? parseCSV(stuResult.value).slice(1)  : [];
